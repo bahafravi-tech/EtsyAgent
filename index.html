@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 1.75.1 -->
+<!-- APP_VERSION: 1.75.2 -->
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -697,7 +697,7 @@ margin:0;background:var(--paper);color:var(--ink);
     <div style="display:flex;flex-direction:column;gap:1px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="logo-name">Etsy <span>Agent</span> Pro</div>
-        <div class="logo-badge">v235</div>
+        <div class="logo-badge">v236</div>
       </div>
       <div style="font-size:10px;color:var(--text3);padding-right:2px" id="buildBadge">build 2026.10 · بازاریابی: رفع خطای ۵۰۰ موقع تحلیل طولانی + نمایش متن واقعی خطای سرور</div>
     </div>
@@ -12303,7 +12303,7 @@ async function zipImportPackage(buf, pk, file){
       const order = ["small", "medium", "large"]; list.sort((a, b) => { const ia = order.findIndex(o => a.name.toLowerCase().includes(o)), ib = order.findIndex(o => b.name.toLowerCase().includes(o)); return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib) || a.name.localeCompare(b.name); });
       fsSet(p, "zip", list); cnt.files++;
       // محتوای هر ZIP هم در جایگاه خودش (SVG / DXF / PDF / راهنما ...) قرار می‌گیرد تا مثل قبل مرتب دیده شود
-      try{
+      if(/\.zip$/i.test(base)) try{
         const zb = await zipData(buf, e), zbuf = zb.buffer.slice(zb.byteOffset, zb.byteOffset + zb.byteLength);
         for(const ie of await zipList(zbuf)){
           const ib = ie.name.replace(/\\/g, "/").split("/").pop(), ix = (ib.split(".").pop() || "").toLowerCase();
