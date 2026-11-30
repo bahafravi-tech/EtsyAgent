@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 1.75.2 -->
+<!-- APP_VERSION: 1.76.0 -->
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -697,7 +697,7 @@ margin:0;background:var(--paper);color:var(--ink);
     <div style="display:flex;flex-direction:column;gap:1px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="logo-name">Etsy <span>Agent</span> Pro</div>
-        <div class="logo-badge">v236</div>
+        <div class="logo-badge">v237</div>
       </div>
       <div style="font-size:10px;color:var(--text3);padding-right:2px" id="buildBadge">build 2026.10 · بازاریابی: رفع خطای ۵۰۰ موقع تحلیل طولانی + نمایش متن واقعی خطای سرور</div>
     </div>
@@ -12247,6 +12247,28 @@ async function zipReadPackageManifest(buf){
   if(!m) return null;
   try{ const j = JSON.parse(new TextDecoder("utf-8").decode(await zipData(buf, m))); return (j && /^beguchee\.package\//.test(String(j.schema || "")) && j.listing) ? {man: j, ents, root: m.name.replace(/\\/g, "/").replace(/manifest\.json$/i, "")} : null; }catch(e){ return null; }
 }
+// قالب دوم: پوشه‌ی «*_Etsy_Pack» با listing.json (title, description, tags, materials, digital_files, images, video)
+async function zipReadEtsyPack(buf){
+  const ents = await zipList(buf), norm = e => e.name.replace(/\\/g, "/");
+  const lj = ents.find(e => /(^|\/)listing\.json$/i.test(norm(e)) && norm(e).split("/").length <= 2);
+  if(!lj) return null;
+  let j; try{ j = JSON.parse(new TextDecoder("utf-8").decode(await zipData(buf, lj)).replace(/^\uFEFF/, "")); }catch(e){ return null; }
+  if(!j || !(j.title || j.description) || !(Array.isArray(j.images) || Array.isArray(j.digital_files))) return null;
+  const root = norm(lj).replace(/listing\.json$/i, ""), folder = root.replace(/\/$/, "").split("/").pop() || "";
+  const files = [];
+  (j.digital_files || []).forEach(f => files.push({path: String(f), role: "etsy_digital_file"}));
+  (j.images || []).forEach((f, i) => files.push({path: String(f), role: "listing_image", order: i + 1}));
+  if(j.video) files.push({path: String(j.video), role: "video"});
+  ents.map(norm).filter(n => n.startsWith(root) && /\.pdf$/i.test(n) && /guide|technique|instruction|راهنما/i.test(n) && !(j.digital_files || []).includes(n.slice(root.length))).forEach(n => files.push({path: n.slice(root.length), role: "guide"}));
+  const sizes = [];
+  (j.digital_files || []).forEach(f => { const m = String(f).match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*(cm|mm|in)\b/i); if(m){ const k = {cm: 10, mm: 1, in: 25.4}[m[3].toLowerCase()]; sizes.push({code: m[1] + "x" + m[2] + " " + m[3].toLowerCase(), mm: {l: Math.round(m[1] * k), w: Math.round(m[2] * k), h: 0}}); } });
+  const base = folder.replace(/[_ -]*etsy[_ -]*pack$/i, "").replace(/_/g, " ").trim();
+  const kind = /stencil/i.test(j.title || "") ? "stencil" : /box|packag/i.test(j.title || "") ? "box" : "flat";
+  const man = {schema: "etsy-pack", app: "Etsy Pack", createdAt: folder, kind,
+    product: {name: base || String(j.title || "").split(/[|,]/)[0].trim().slice(0, 60), typeName: kind === "stencil" ? "Stencil" : ""},
+    sizes, listing: {title: j.title || "", description: j.description || "", tags: j.tags || [], materials: j.materials || [], price: j.price || null}, files};
+  return {man, ents, root};
+}
 async function zipImportPackage(buf, pk, file){
   const M = pk.man, L = M.listing || {}, P = M.product || {}, ents = pk.ents;
   const byPath = new Map(ents.map(e => [e.name.replace(/\\/g, "/").replace(pk.root, ""), e]));
@@ -12275,6 +12297,7 @@ async function zipImportPackage(buf, pk, file){
     const mat = (desc.match(/made for ([^.,\n]+?)(?:,|\.|\n| not )/i) || [])[1];
     if(mat) p.material = mat.trim().replace(/^./, c => c.toUpperCase());
     else if(M.kind === "box") p.material = "Cardstock / paper";
+    else if(M.kind === "stencil") p.material = "Stencil film (Mylar) or cardstock";
     const mach = [];
     if(/cricut/i.test(desc + L.title)) mach.push("Cricut"); if(/silhouette/i.test(desc + L.title)) mach.push("Silhouette"); if(/scan ?n ?cut/i.test(desc)) mach.push("Brother ScanNCut"); if(/laser|glowforge/i.test(desc + L.title)) mach.push("Laser"); if(/hand cutting|by hand/i.test(desc)) mach.push("Hand cutting");
     if(mach.length) p.machines = mach.join(" / ");
@@ -12284,7 +12307,8 @@ async function zipImportPackage(buf, pk, file){
     const badTags = tags.filter(t => t.length > 20);
     p.tags = tags.filter(t => t.length <= 20).filter((t, i, a) => a.findIndex(x => x.toLowerCase() === t.toLowerCase()) === i).slice(0, 13).join(", ");
     if(badTags.length) warn.push(fa(badTags.length) + " تگ بلندتر از ۲۰ کاراکتر حذف شد");
-    if(mat || M.kind === "box") p.materials = /paper|cardstock|card/i.test(mat || "paper") ? "cardstock, paper" : String(mat).toLowerCase();
+    if(Array.isArray(L.materials) && L.materials.length) p.materials = L.materials.map(String).join(", ");
+    else if(mat || M.kind === "box") p.materials = /paper|cardstock|card/i.test(mat || "paper") ? "cardstock, paper" : String(mat).toLowerCase();
     if(Array.isArray(L.alt) && L.alt.length){ const raw = altRaw(p); L.alt.slice(0, IMG_SLOTS.length).forEach((a, i) => { raw[i] = String(a).slice(0, 250); }); p.alt = raw.join("\n"); }
     p.pkg = {app: M.app || "", version: M.appVersion || "", attributes: L.attributes || "", about: L.about || "", files: L.files || "", video: L.video || ""};
     const firstLine = desc.split("\n")[0] || "";
@@ -12323,6 +12347,8 @@ async function zipImportPackage(buf, pk, file){
     }else if(f.role === "video"){
       const slot = /listing|spin|360|turn/i.test(base + " " + (f.use || "")) && !vids(p).vid3d ? "vid3d" : (!vids(p).vidbuild ? "vidbuild" : null); if(!slot) continue;
       const file = await mk(e, base), key = p.id + ":videos:" + slot; if(vids(p)[slot]) await blobDel(vids(p)[slot].key); await blobPut(key, file); vids(p)[slot] = {name: base, size: file.size, type: file.type, key}; cnt.vids++;
+    }else if(f.role === "guide"){
+      const list = fsAll(p, "guide"); if(!list.some(v => v.name === base)){ const file2 = await mk(e, base), key = p.id + ":files:guide:" + uid(); await blobPut(key, file2); list.push({name: base, size: file2.size, type: file2.type, key}); fsSet(p, "guide", list); cnt.inner++; }
     }else if(f.role === "scene_render") cnt.scene++;
     else if(f.role === "scene_prompts" && /\.txt$/i.test(base) && !merged){
       try{ p.sceneIdeas = new TextDecoder("utf-8").decode(await zipData(buf, e)).slice(0, 4000); }catch(err){}
@@ -12347,7 +12373,7 @@ async function zipImportCore(file){
   if(file.size > 500*1024*1024) return toast("این ZIP بزرگ‌تر از ۵۰۰ مگابایت است.");
   toast("⏳ در حال باز کردن ZIP...");
   try{
-    { const buf0 = await file.arrayBuffer(), pk = await zipReadPackageManifest(buf0); if(pk) return await zipImportPackage(buf0, pk, file); }
+    { const buf0 = await file.arrayBuffer(), pk = (await zipReadPackageManifest(buf0)) || (await zipReadEtsyPack(buf0)); if(pk) return await zipImportPackage(buf0, pk, file); }
     const all = [];
     const walk = async (buf, prefix, depth) => {
       for(const e of await zipList(buf)){
