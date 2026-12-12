@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 1.76.0 -->
+<!-- APP_VERSION: 1.78.0 -->
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -697,7 +697,7 @@ margin:0;background:var(--paper);color:var(--ink);
     <div style="display:flex;flex-direction:column;gap:1px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="logo-name">Etsy <span>Agent</span> Pro</div>
-        <div class="logo-badge">v237</div>
+        <div class="logo-badge">v239</div>
       </div>
       <div style="font-size:10px;color:var(--text3);padding-right:2px" id="buildBadge">build 2026.10 · بازاریابی: رفع خطای ۵۰۰ موقع تحلیل طولانی + نمایش متن واقعی خطای سرور</div>
     </div>
@@ -792,6 +792,7 @@ margin:0;background:var(--paper);color:var(--ink);
       </div>
       <button class="btn btn-secondary btn-sm" onclick="loadFromEtsy(event.shiftKey)" title="فقط محصول‌های جدید یا تغییرکرده دانلود می‌شوند. برای بارگذاری کامل از نو، Shift را نگه دار و کلیک کن.">🛍️ بارگذاری از Etsy</button>
       <button class="btn btn-primary btn-sm" onclick="smartSync({trigger:'button'})" title="دریافت از Etsy ← بازرسی ← بهینه‌سازی ← ارسال به Etsy، پشت سر هم">🔄 همگام‌سازی هوشمند</button>
+      <span class="autofix-toggle"></span>
       <button class="btn btn-primary" onclick="runDailyAgent(this)">▶ اجرای Agent امروز</button>
     </div>
   </div>
@@ -1755,6 +1756,7 @@ begucheegift.etsy.com — Stencil" style="direction:ltr;resize:vertical"></texta
     <div><b>استودیو محصولات اتسی</b><span>Beguchee</span></div>
   </div>
   <div class="spacer"></div>
+  <span class="autofix-toggle" style="margin-inline-end:10px"></span>
   <span class="saved" id="st-saved"></span>
   <button class="ghost" id="st-btnNew">محصول تازه</button>
   <button class="ghost" id="st-btnDup">تکثیر از قالب</button>
@@ -2781,7 +2783,7 @@ function renderAuditSubnav(active){
 }
 function isOptimizedIdx(i){ const v = S.optimized && S.optimized[i]; return v===true||v?.done===true||(typeof v==='object'&&v!==null); }
 // محصول «در وضعیت خوب»: یا بهینه‌سازی شده، یا امتیاز سئوی ۷۰+ دارد، یا همه‌ی قانون‌های عنوان و تگ را رعایت می‌کند
-function productRulesOk(p){ const t=String(p.TITLE||''), tags=String(p.TAGS||'').split(',').filter(Boolean); return !titleRuleProblems(t,p).length && t.length<=140 && titleWordCount(t)<=14 && tags.length>=13; }
+function productRulesOk(p){ const t=String(p.TITLE||''), tags=String(p.TAGS||'').split(',').filter(Boolean); return !titleRuleProblems(t,p).length && t.length<=140 && tags.length>=13 && !tagJunkList(tags).length; }
 function isGoodIdx(i){ const a=S.analyzed[i], p=S.products[i]; return isOptimizedIdx(i) || (a&&a.score>=70) || (p&&productRulesOk(p)); }
 function updateOptimizedCount(){
   // فقط محصول‌هایی که الان در فهرست هستند شمرده می‌شوند (کلیدهای قدیمیِ محصولات حذف‌شده حساب نمی‌شوند)
@@ -2897,7 +2899,8 @@ function nav(name, el) {
   if(name==='settings' && typeof renderPinterestRss === 'function') renderPinterestRss();
   if((name==='seo' || name==='optimize') && typeof etsySyncCheck === 'function'){ autoDetectOptimizedOnce(); renderSyncBar(); etsySyncCheck(true); }
   if(name==='settings' && typeof renderInstagramToken === 'function'){ renderInstagramToken(); try{ renderFacebookStatus(); renderYouTubeStatus(); renderCrDefaultPlatforms(); }catch(e){} }
-  if(name==='studio' && window.studioReloadForShop) window.studioReloadForShop(); // هر بار که استودیو باز می‌شه با فروشگاه فعلی همگام می‌شه
+  if(name==='studio' && window.studioReloadForShop) window.studioReloadForShop();
+  try{ renderAutoFixToggles(); }catch(e){} // هر بار که استودیو باز می‌شه با فروشگاه فعلی همگام می‌شه
   // وقتی صفحه optimize باز می‌شود لیست را render کن
   if(name==='optimize' && Object.keys(S.analyzed).length){
     renderOptimizeList();
@@ -6435,6 +6438,15 @@ function sanitizeMaterials(list, fallback){
 
 // ── قوانین نهاییِ عنوان: حداکثر ۱۴ کلمه و ۱۴۰ کاراکتر (کلمه = هر تکه‌ای که حرف/عدد داشته باشه؛ جداکننده‌هایی مثل | یا - کلمه حساب نمی‌شن)
 const TITLE_MAX_WORDS=14, TITLE_MAX_CHARS=140;
+// لیستینگی که بعد از آخرین تغییرِ خود برنامه، روی Etsy (به دست خودت یا Claude) ویرایش شده «قفل» است:
+// برنامه عنوان، تگ، توضیحات و تکراری‌بودنش را خودکار عوض نمی‌کند. (۱۸۰ روز؛ بعد دوباره قابل بررسی است)
+const HUMAN_LOCK_DAYS = 180;
+function humanEditLocked(updatedSec, appTouchMs){
+  const u = Number(updatedSec || 0) * 1000; if(!u) return false;
+  if(Date.now() - u > HUMAN_LOCK_DAYS * 864e5) return false;
+  return u > (Number(appTouchMs || 0) + 10 * 60 * 1000);
+}
+function productHumanLocked(p){ return !!p && (p._lockManual === true || humanEditLocked(p._etsy_mod, p._appPushAt)); }
 function titleWordCount(t){ return String(t||'').trim().split(/\s+/).filter(w=>/[\p{L}\p{N}]/u.test(w)).length; }
 function limitTitle(t){
   const out=[]; let n=0;
@@ -6570,16 +6582,17 @@ function shopCtx(p){
 function titleRulesText(p){
   const cut = p ? productIsCut(p) : shopIsCutNiche();
   return `TITLE RULES (one shared rulebook — follow exactly):
-- Clear and natural, 60-120 characters (never over 140), AT MOST 14 words. Do not pad with filler to reach a length.
+- Clear and natural, 60-130 characters (never over 140). Do not pad with filler to reach a length.
 - The FIRST 40 characters must say exactly what the product is with the main search keyword (mobile shows only ~40 characters).
 - Then 1-2 short phrases with a specific use, style or recipient, separated by ", ". No keyword stuffing, no repeated words.
-- ${cut ? 'Use "SVG" exactly ONCE, inside the first 40 characters; "Cricut" may appear once. NO other file formats (DXF, PDF, PNG, EPS, AI, Studio) — they belong in tags and description.' : 'No file formats and no cutting-machine words.'}
-- Never write "Digital Download" / "Instant Download" (Etsy already shows a digital badge).
+- ${cut ? 'Use "SVG" exactly ONCE, inside the first 40 characters, followed by "for Cricut" (e.g. "Lid Box SVG Template for Cricut, ..."); "Cricut" appears once. NO other file formats (DXF, PDF, PNG, EPS, AI, Studio) — they belong in tags and description.' : 'No file formats and no cutting-machine words.'}
+- Never write "Digital", "Download", "Instant Download", "Vector" or the "|" character (Etsy already shows a digital badge); separate phrases with ", ".
+- Write for Western buyers (US, Canada, UK, EU, Australia): use the words they search, including the current season (Christmas, Valentine, Easter, Mother's Day, Halloween) when the product fits it.
 - No vague generic strings like "Birthday Wedding Party Gift" — name ONE specific real use instead.
 - No subjective words (premium, beautiful, amazing, best, gorgeous, luxury, stunning, perfect), no emojis, no markdown.`;
 }
 function tagRulesText(){
-  return `TAG RULES: 13 tags; each 2-3 words, max 20 characters, lowercase letters/numbers/spaces only; long-tail phrases real buyers type; each a DIFFERENT search intent; avoid tags that only repeat the title's words (use synonyms, uses, styles, recipients instead); no single words, no duplicates.`;
+  return `TAG RULES: 13 tags; each 2-3 words, max 20 characters, lowercase letters/numbers/spaces only; complete phrases real Western buyers type (never cut a word off to fit 20 characters); each a DIFFERENT search intent; never "download", "digital", "vector", "instant" or file-format-only tags; no single words, no duplicates. Good fillers for cut files: cricut box template, gift box template, party favor box, small business box, cricut svg files.`;
 }
 // ۱۳ تگ بهتر: اول تگ‌های معتبرِ غیرتکراری با عنوان، بعد بقیه برای پر کردن جای خالی
 function pickBestTags(cands, title, fallback){
@@ -6592,7 +6605,7 @@ function pickBestTags(cands, title, fallback){
 }
 // اصلاح قطعی عنوان طبق قانون مشترک (بدون AI): حذف Digital Download و فرمت‌های اضافه، فقط یک SVG
 function titleRuleClean(t, p){
-  let x = String(t || '').replace(/\b(instant|digital)\s+downloads?\b/gi, ' ');
+  let x = String(t || '').replace(/\s*\|\s*/g, ', ').replace(/\b(instant\s+)?(digital|instant)\s+downloads?\b/gi, ' ').replace(/\b(digital|download|downloads|vector|vectors)\b(?!\s+(?:art|planner|print|prints|paper))/gi, ' ');
   const cut = p ? productIsCut(p) : false, hadSvg = /\bsvg\b/i.test(x);
   x = x.replace(/\b(dxf|pdf|png|eps|jpe?g|studio3?|cdr)\b/gi, ' ').replace(/\bai\b(?=\s*(,|\||$|file|files|format))/gi, ' ');
   let firstSvg = true; x = x.replace(/\bsvg\b/gi, m => { if(firstSvg && cut){ firstSvg = false; return 'SVG'; } return ' '; });
@@ -6603,6 +6616,8 @@ function titleRuleClean(t, p){
 function titleRuleProblems(t, p){
   const out = []; t = String(t || '');
   if(/\b(instant|digital)\s+download/i.test(t)) out.push('Digital Download');
+  else if(/\b(digital|download|vector)\b(?!\s+(?:art|planner|print|prints|paper))/i.test(t)) out.push('Digital/Download/Vector');
+  if(/\|/.test(t)) out.push('| در عنوان');
   if(/\b(dxf|pdf|png|eps|studio3?|cdr)\b/i.test(t)) out.push('file formats');
   if((t.match(/\bsvg\b/gi) || []).length > 1) out.push('SVG repeated');
   const svgAt = t.toLowerCase().indexOf('svg'); if(svgAt > 40 && p && productIsCut(p)) out.push('SVG after 40 chars');
@@ -6846,6 +6861,7 @@ async function etsyUpdateListing(product, _isRetry){
         else if(d.price && d.price.amount!=null) product.PRICE = String((d.price.amount||0)/(d.price.divisor||100));
         if(d.quantity!=null) product.QUANTITY = String(d.quantity);
         product._etsy_hash = etsyProductHash(product); product._etsy_remote = product._etsy_hash; product._etsy_gone = false;
+        product._appPushAt = Date.now(); if(d.last_modified_timestamp || d.updated_timestamp) product._etsy_mod = etsyModOf(d);
       }catch(e){}
       return true;
     }
@@ -8489,7 +8505,7 @@ async function loadFromEtsy(full){
   try{
     if(!window.__smartSyncing && S.etsyOAuthToken && typeof smartSync === 'function'){
       const st = await auditSettings(S.shopId);
-      if(st.autoSyncOnLoad){
+      if(st.manual === false && st.autoSyncOnLoad){
         const freshIds = new Set(S.products.filter(p => p._listing_id && !before.has(String(p._listing_id))).map(p => String(p._listing_id)));
         const need = freshIds.size || S.products.some((p, i) => smartNeedsOptimize(p, i));
         if(need) setTimeout(() => smartSync({trigger: 'load', freshIds, silent: false}), 300);
@@ -13326,7 +13342,7 @@ const AuditDB = {
 };
 const AUDIT_DEFAULTS = { maxChanges: 50, scheduleDays: 7, dupMode: 'differentiate', autoSyncOnLoad: true, autoPush: true, maxOptimize: 20, fix: { category: true, description: true, title: true, tags: true, attributes: true, featured: true, duplicates: true, shopText: true } };
 const AUDIT_SEV = { critical: {fa: 'بحرانی', c: '#b91c1c', bg: '#fee2e2', w: 10}, high: {fa: 'زیاد', c: '#c2410c', bg: '#ffedd5', w: 5}, medium: {fa: 'متوسط', c: '#a16207', bg: '#fef9c3', w: 2}, low: {fa: 'کم', c: '#475569', bg: '#f1f5f9', w: 0.5} };
-const AUDIT_CHECK_FA = { category: 'دسته‌بندی', description: 'توضیحات', duplicate: 'تکراری', title: 'عنوان', tags: 'تگ‌ها', attributes: 'ویژگی‌ها (Holiday)', price: 'قیمت', discount: 'تخفیف دائمی', featured: 'محصولات ویژه', media: 'تصویر و ویدیو', shopText: 'متن فروشگاه', seasonal: 'فصلی' };
+const AUDIT_CHECK_FA = { category: 'دسته‌بندی', description: 'توضیحات', duplicate: 'تکراری', title: 'عنوان', tags: 'تگ‌ها', attributes: 'ویژگی‌ها (Holiday)', price: 'قیمت', discount: 'تخفیف دائمی', featured: 'محصولات ویژه', media: 'تصویر و ویدیو', shopText: 'متن فروشگاه', seasonal: 'فصلی', locked: '🔒 ویرایش‌شده توسط تو/Claude' };
 const AUDIT_FIELD_FA = { title: 'عنوان', description: 'توضیحات', tags: 'تگ‌ها', taxonomy_id: 'دسته‌بندی', state: 'وضعیت', featured_rank: 'ویژه', property: 'ویژگی', announcement: 'اطلاعیه‌ی فروشگاه', sale_message: 'پیام بعد از خرید' };
 const auditKey = (shopKey, k) => 'audit:' + shopKey + ':' + k;
 let AUDIT = { running: false, tab: 'fixed', view: null };
@@ -13422,7 +13438,15 @@ function auditTitleProblems(l, ctx){
   const tl = t.toLowerCase(), kw = (l.tags || []).map(x => String(x).toLowerCase().trim()).find(x => x.split(/\s+/).length >= 2 && tl.includes(x));
   if(kw && tl.indexOf(kw) > 40) p.push('کلیدواژه‌ی اصلی («' + kw + '») در ۴۰ نویسه‌ی اول نیست');
   const gen = ctx.generic.filter(g => t.toLowerCase().includes(g)); if(gen.length) p.push('عبارت تکراری در کل فروشگاه: ' + gen.join('، '));
-  return {p, needsAI: p.some(x => /کلیدواژه|عبارت تکراری|کلمه‌ی تکراری/.test(x)), generic: gen};
+  if(/\|/.test(t)) p.push('«|» در عنوان');
+  if(/\b(digital|download|vector)\b(?!\s+(?:art|planner|print|prints|paper))/i.test(t) && !/\b(instant|digital)\s+download/i.test(t)) p.push('Digital/Download/Vector در عنوان');
+  // کلیدواژه در ۴۰ نویسه و عبارت تکراری فقط یادآوری‌اند؛ برای آن‌ها عنوانِ کارشده با AI بازنویسی نمی‌شود
+  return {p, needsAI: false, generic: gen, adviceOnly: p.every(x => /کلیدواژه|عبارت تکراری|کلمه‌ی تکراری/.test(x))};
+}
+// تگ بی‌مصرف: کلمه‌های دانلود/دیجیتال/وکتور، فقط فرمت فایل، یا کلمه‌ای که برای جا شدن در ۲۰ نویسه بریده شده
+const TAG_JUNK = /\b(download|downloads|digital|vector|instant)\b|^(svg|dxf|png|pdf|eps|ai|cut file|svg file|svg files|custom svg|svg template)$/i;
+function tagJunkList(tags){
+  return (tags || []).map(t => String(t).trim()).filter(t => t && (TAG_JUNK.test(t) || (t.length >= 18 && /\s\S{1,2}$/.test(t) && !/\s(3d|uk|us|eu|xl|xs|a4|a3|a5)$/i.test(t))));
 }
 function auditTagProblems(l){
   const tags = (l.tags || []).map(String), title = new Set(auditTokens(l.title)), bad = [], p = [];
@@ -13433,9 +13457,10 @@ function auditTagProblems(l){
     else if(t.trim().split(/\s+/).length < 2) bad.push(t);
     else { const w = auditTokens(t); if(w.length && w.every(x => title.has(x))) echo.push(t); }
   });
-  if(echo.length > 3) bad.push(...echo.slice(3));
+  // تگی که کلمه‌های عنوان را تکرار می‌کند (مثل cricut box template) دیگر «ضعیف» حساب نمی‌شود؛ Claude عمداً این‌ها را گذاشته
+  bad.push(...tagJunkList(tags));
   const dup = tags.filter((t, i) => tags.findIndex(x => x.toLowerCase() === t.toLowerCase()) !== i); bad.push(...dup);
-  if(bad.length) p.push(bad.length + ' تگ ضعیف (تک‌کلمه، تکرار عنوان یا تکراری)');
+  if(bad.length) p.push(bad.length + ' تگ ضعیف (تک‌کلمه، بریده، دانلود/وکتور یا تکراری)');
   return {p, bad: [...new Set(bad)]};
 }
 function auditValidTag(t, titleSet){ t = String(t || '').trim().toLowerCase(); if(!t || t.length > 20 || t.split(/\s+/).length < 2 || /[^\p{L}\p{N}\s\-']/u.test(t)) return false; const w = auditTokens(t); return !(w.length && titleSet && w.every(x => titleSet.has(x))); }
@@ -13506,6 +13531,8 @@ function auditChecks(snap, o){
   Object.values(groups).filter(g => g.length > 1).forEach(g => {
     g.sort(rank); const keep = g[0];
     g.slice(1).forEach(l => {
+      const lk = (o.locked && o.locked.has(String(l.listing_id))) || !l.is_digital;
+      if(lk){ add({check: 'duplicate', sev: 'low', lid: l.listing_id, msg: 'تقریباً همان «' + keep.title.slice(0, 50) + '» است — چون روی Etsy دستی/با Claude ویرایش شده (یا فیزیکی است) خودکار عوض نمی‌شود؛ اگر لازم است خودت تصمیم بگیر', fix: null}); return; }
       if(dupMode === 'inactive') losers.add(l.listing_id);
       const base = 'تقریباً همان «' + keep.title.slice(0, 50) + '» است (#' + keep.listing_id + ' با فروش/پسند بیشتر)';
       const fix = dupMode === 'inactive' ? {field: 'state', value: 'inactive', kind: 'duplicates'} : dupMode === 'differentiate' ? {field: 'title', compute: 'dup', kind: 'duplicates', keepId: keep.listing_id, group: g.map(x => x.listing_id)} : null;
@@ -13522,6 +13549,7 @@ function auditChecks(snap, o){
 
   L.forEach(l => {
     if(losers.has(l.listing_id)) return; // لیستینگ تکراری غیرفعال می‌شود؛ بقیه‌ی اصلاح‌ها رویش لازم نیست
+    const locked = !!(o.locked && o.locked.has(String(l.listing_id))), noText = !l.is_digital || /\bcustom\b|\bpersonali[sz]ed\b/i.test(l.title);
     const isDup = issues.some(x => x.check === 'duplicate' && x.lid === l.listing_id && x.fix && x.fix.compute === 'dup');
     // ۱. دسته‌بندی
     if(l._type.k !== 'other' && l.taxPath){
@@ -13536,13 +13564,14 @@ function auditChecks(snap, o){
     if(dp.length){ const nd = auditCleanDesc(l.description, l.is_digital); if(nd && nd !== l.description.trim()) add({check: 'description', sev: 'high', lid: l.listing_id, msg: dp.join('، '), fix: {field: 'description', value: nd, kind: 'description'}}); }
     // ۴. عنوان
     const tp = auditTitleProblems(l, ctx);
-    if(tp.p.length && !isDup){ const basic = auditFixTitleBasic(l.title, /\bsvg\b/i.test(l.title)); add({check: 'title', sev: 'medium', lid: l.listing_id, msg: tp.p.join('، '), fix: {field: 'title', value: tp.needsAI ? null : (basic !== l.title ? basic : null), compute: tp.needsAI ? 'ai' : null, basic, generic: tp.generic, kind: 'title'}}); }
+    if(locked || noText){ if(tp.p.length || auditTagProblems(l).p.length) add({check: 'locked', sev: 'low', lid: l.listing_id, msg: locked ? '🔒 بعد از آخرین تغییرِ برنامه، روی Etsy (به دست خودت یا Claude) ویرایش شده — عنوان، تگ و توضیحاتش خودکار عوض نمی‌شود' : 'محصول فیزیکی یا سفارشی — متنش خودکار عوض نمی‌شود', fix: null}); }
+    else if(tp.p.length && !isDup && !tp.adviceOnly){ const basic = auditFixTitleBasic(l.title, /\bsvg\b/i.test(l.title)); add({check: 'title', sev: 'medium', lid: l.listing_id, msg: tp.p.join('، '), fix: {field: 'title', value: tp.needsAI ? null : (basic !== l.title ? basic : null), compute: tp.needsAI ? 'ai' : null, basic, generic: tp.generic, kind: 'title'}}); }
     // ۵. تگ‌ها
     const gp = auditTagProblems(l);
-    if(gp.p.length && !isDup) add({check: 'tags', sev: l.tags.length < 10 ? 'high' : 'medium', lid: l.listing_id, msg: gp.p.join('، ') + (gp.bad.length ? ': ' + gp.bad.slice(0, 5).join('، ') : ''), fix: {field: 'tags', compute: 'ai', bad: gp.bad, kind: 'tags'}});
+    if(gp.p.length && !isDup && !locked && !noText) add({check: 'tags', sev: l.tags.length < 10 ? 'high' : 'medium', lid: l.listing_id, msg: gp.p.join('، ') + (gp.bad.length ? ': ' + gp.bad.slice(0, 5).join('، ') : ''), fix: {field: 'tags', compute: 'ai', bad: gp.bad, kind: 'tags'}});
     // ۱۲. فصلی: در فصل فعال، محصول همان فصل بدون تگ فصل
     const s = l._season;
-    if(s && s.active && !l.tags.some(t => t.toLowerCase().includes(s.word.split(' ')[0]))){
+    if(s && s.active && !locked && !noText && !l.tags.some(t => t.toLowerCase().includes(s.word.split(' ')[0]))){
       const tag = (s.word + ' ' + l._type.noun).slice(0, 20).trim();
       add({check: 'seasonal', sev: 'medium', lid: l.listing_id, msg: 'محصول ' + s.fa + 'ی است ولی در فصلش تگ «' + s.word + '» ندارد', fix: {field: 'tags', compute: 'seasonTag', tag, kind: 'tags'}});
     }
@@ -13652,13 +13681,19 @@ async function auditRun(mode, opts){
   const shopKey = S.shopId, shopName = S.shopName, st = await auditSettings(shopKey);
   if(mode === 'apply' && !opts.silent && !confirm('بازرسی کامل «' + shopName + '» انجام و حداکثر ' + st.maxChanges + ' اصلاح مستقیماً روی Etsy اعمال شود؟\n\nهر تغییر در تاریخچه ذخیره می‌شود و با یک کلیک برمی‌گردد. قیمت‌ها هیچ‌وقت خودکار تغییر نمی‌کنند. تکراری‌ها حذف نمی‌شوند.')) return;
   AUDIT.running = true; const bt = Busy.start('🩺 بازرسی فروشگاه «' + shopName + '»', {pct: 0});
+  if(!SMART.running) syncStopBtn(true);
   const runId = 'r' + Date.now().toString(36), sameShop = () => S.shopId === shopKey;
   try{
     const snap = await auditFetch(shopKey, bt);
+    if(syncCancelled()) throw new Error('به دستور تو متوقف شد');
     if(!sameShop()) throw new Error('فروشگاه وسط کار عوض شد — بازرسی متوقف شد');
     await auditUpdateImpact(shopKey, snap);
     Busy.set(bt, 'بررسی ' + snap.listings.length + ' لیستینگ', 40);
-    const res = auditChecks(snap, {dupMode: st.fix.duplicates === false ? 'flag' : (st.dupMode || 'differentiate')}), byId = Object.fromEntries(snap.listings.map(l => [l.listing_id, l]));
+    const appTouch = {}; (await AuditDB.get(auditKey(shopKey, 'log'), [])).forEach(c => { if(c.lid && c.status === 'applied'){ const k = String(c.lid); appTouch[k] = Math.max(appTouch[k] || 0, c.at || 0); } });
+    S.products.forEach(p => { if(p._listing_id && p._appPushAt){ const k = String(p._listing_id); appTouch[k] = Math.max(appTouch[k] || 0, p._appPushAt); } });
+    const locked = new Set(snap.listings.filter(l => humanEditLocked(l.updated, appTouch[String(l.listing_id)]) || (S.products.find(p => String(p._listing_id) === String(l.listing_id)) || {})._lockManual === true).map(l => String(l.listing_id)));
+    if(locked.size) log('🔒 ' + locked.size + ' لیستینگ بعد از آخرین تغییرِ برنامه روی Etsy ویرایش شده‌اند (به دست خودت یا Claude) — متنشان دست نمی‌خورد', 'info');
+    const res = auditChecks(snap, {locked, dupMode: st.fix.duplicates === false ? 'flag' : (st.dupMode || 'differentiate')}), byId = Object.fromEntries(snap.listings.map(l => [l.listing_id, l]));
     const ctx = {generic: res.generic};
     // اصلاح‌پذیرها به ترتیب شدت، تا سقف تعداد تغییر
     const order = {critical: 0, high: 1, medium: 2, low: 3};
@@ -13683,6 +13718,7 @@ async function auditRun(mode, opts){
     aiList.forEach(a => { const bad = new Set((a.bad || []).map(t => t.toLowerCase())); a.keepTags = a.l.tags.filter(t => !bad.has(t.toLowerCase())); if(a.season && !a.keepTags.some(t => t.toLowerCase() === a.season)) a.keepTags = [a.season, ...a.keepTags].slice(0, 13); a.needTags = (a.bad || a.season) ? 13 - a.keepTags.length : 0; });
     const toAi = aiList.filter(a => a.needTitle || a.needTags > 0);
     if(toAi.length){ Busy.set(bt, 'ساخت عنوان و تگ با AI (' + toAi.length + ' لیستینگ)', 50); }
+    if(syncCancelled()) throw new Error('به دستور تو متوقف شد');
     const ai = toAi.length ? await auditAiTitlesTags(toAi, snap, ctx) : {};
     for(const a of aiList){
       const r = ai[a.l.listing_id] || {};
@@ -13708,7 +13744,7 @@ async function auditRun(mode, opts){
     }
     // ۲ب) تکراری‌ها: عنوان و تگ تازه برای یک جستجوی متفاوت (به‌جای غیرفعال کردن)
     for(const x of fixable.filter(x => !x.planned && x.fix.compute === 'dup')){
-      if(plan.length + 2 > st.maxChanges) break;
+      if(plan.length + 2 > st.maxChanges || syncCancelled()) break;
       const l = byId[x.lid], keep = byId[x.fix.keepId]; if(!l || !keep) continue;
       Busy.set(bt, 'متمایز کردن محصول تکراری', 55);
       const others = x.fix.group.filter(id => id !== x.lid).map(id => byId[id]).filter(Boolean);
@@ -13739,7 +13775,7 @@ Description: ${l.description.slice(0, 600)}`;
     for(const x of fixable.filter(x => !x.planned && x.fix.compute === 'taxonomy')){ if(plan.length >= st.maxChanges) break; Busy.set(bt, 'پیدا کردن دسته‌ی درست', 60); const id = await auditAiTaxonomy(byId[x.lid]); if(id && id !== byId[x.lid].taxonomy_id){ x.msg += ' — پیشنهاد: ' + ((auditTaxCache[id] || {}).path || id); take(x, 'taxonomy_id', byId[x.lid].taxonomy_id, id); } }
     // ۴) ویژگی Holiday (با API بررسی می‌شود)
     for(const x of res.issues.filter(x => x.check === 'attributes')){
-      if(plan.length >= st.maxChanges || !st.fix.attributes) break;
+      if(plan.length >= st.maxChanges || !st.fix.attributes || syncCancelled()) break;
       Busy.set(bt, 'بررسی ویژگی Holiday', 65);
       try{
         const h = await auditHolidayFix(byId[x.lid], x.fix.holiday, snap.shopId);
@@ -13755,8 +13791,10 @@ Description: ${l.description.slice(0, 600)}`;
     }
     // ── اعمال ──
     const changes = [];
+    if(syncCancelled()) throw new Error('به دستور تو متوقف شد — هیچ تغییری اعمال نشد');
     if(mode !== 'dry'){
       for(const [k, c] of plan.entries()){
+        if(syncCancelled()){ log('⏹ بازرسی متوقف شد — ' + k + ' تغییر از ' + plan.length + ' اعمال شده بود (قابل برگرداندن)', 'warn'); break; }
         if(!sameShop()) throw new Error('فروشگاه وسط کار عوض شد — بقیه‌ی تغییرها اعمال نشد');
         Busy.set(bt, 'اعمال ' + (k + 1) + ' از ' + plan.length + ': ' + (AUDIT_FIELD_FA[c.field] || c.field), 72 + k / Math.max(1, plan.length) * 26);
         const l = byId[c.lid];
@@ -13782,7 +13820,7 @@ Description: ${l.description.slice(0, 600)}`;
     if(!opts.silent){ if(mode !== 'auto') toast(mode === 'dry' ? '🔍 پیش‌نمایش آماده شد — ' + plan.length + ' اصلاح پیشنهادی' : '✅ بازرسی تمام شد — ' + run.applied + ' اصلاح اعمال شد'); else toast('🩺 بازرسی زمان‌بندی‌شده‌ی «' + shopName + '» انجام شد — ' + run.applied + ' اصلاح'); }
     return run;
   }catch(e){ log('✗ بازرسی فروشگاه: ' + e.message, 'err'); if(mode !== 'auto' && !opts.silent) alert('بازرسی ناموفق بود: ' + e.message); return null; }
-  finally{ AUDIT.running = false; Busy.end(bt); }
+  finally{ AUDIT.running = false; Busy.end(bt); if(!SMART.running){ syncStopBtn(false); window.__syncCancel = false; } }
 }
 // اعمال یک تغییر روی Etsy (برای «برگرداندن» هم با مقدار قدیمی صدا زده می‌شود)
 async function auditApplyOne(shopId, c, value){
@@ -13905,12 +13943,44 @@ setTimeout(() => { try{ renderDashHealth(); }catch(e){} }, 2500);
 // ۳) بهینه‌سازی کامل (عنوان، تگ، توضیحات، جنس‌ها با AI و همان قانون مشترک) برای محصولات تازه و محصولاتی که قانون را رعایت نمی‌کنند
 // ۴) ارسال همه‌ی ویرایش‌های برنامه به Etsy و ثبت وضعیت «همگام»
 let SMART = { running: false };
+// توقف کار خودکار (همگام‌سازی/بازرسی): دکمه‌ی شناور «⏹ توقف» تا وقتی کاری در جریان است
+window.__syncCancel = false;
+function syncCancelled(){ return window.__syncCancel === true; }
+function syncStopBtn(show){
+  let b = document.getElementById('syncStopBtn');
+  if(!show){ if(b && !(SMART.running || AUDIT.running)) b.remove(); return; }
+  window.__syncCancel = false;
+  if(b) return;
+  b = document.createElement('button'); b.id = 'syncStopBtn'; b.type = 'button';
+  b.textContent = '⏹ توقف بازرسی و اصلاح خودکار';
+  b.title = 'کار فعلی را متوقف می‌کند؛ تغییرهایی که تا این لحظه انجام شده سر جایشان می‌مانند و در «تغییرها» قابل برگرداندن‌اند';
+  b.style.cssText = 'position:fixed;bottom:110px;left:50%;transform:translateX(-50%);z-index:100001;background:#c92a2a;color:#fff;border:0;border-radius:24px;padding:10px 22px;font:inherit;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer';
+  b.onclick = () => { window.__syncCancel = true; b.textContent = '⏳ در حال توقف… (بعد از همین قدم)'; b.disabled = true; };
+  document.body.appendChild(b);
+}
+// حالت دستی (پیش‌فرض روشن): هیچ بازرسی/بهینه‌سازی/ارسالی خودکار شروع نمی‌شود؛ فقط وقتی خودت دکمه را بزنی
+async function autoFixManual(){ try{ const st = await auditSettings(S.shopId); return st.manual !== false; }catch(e){ return true; } }
+async function setAutoFixManual(on){
+  const k = auditKey(S.shopId, 'settings'), cur = await AuditDB.get(k, {});
+  await AuditDB.set(k, Object.assign({}, cur, {manual: !!on}));
+  toast(on ? '🔒 حالت دستی روشن شد — هیچ اصلاح خودکاری بدون دستور تو انجام نمی‌شود' : '🔓 اصلاح خودکار روشن شد (زمان‌بندی و بعد از «بارگذاری از Etsy»)');
+  renderAutoFixToggles();
+  try{ if(document.getElementById('page-audit').classList.contains('active')) auditRender(); }catch(e){}
+}
+async function renderAutoFixToggles(){
+  const man = await autoFixManual();
+  document.querySelectorAll('.autofix-toggle').forEach(el => {
+    el.innerHTML = '<label style="display:inline-flex;gap:6px;align-items:center;cursor:pointer;font-size:12.5px" title="روشن: برنامه خودش هیچ محصولی را بررسی، بازنویسی یا به Etsy ارسال نمی‌کند؛ فقط وقتی خودت دکمه‌ای را بزنی"><input type="checkbox" ' + (man ? 'checked' : '') + ' onchange="setAutoFixManual(this.checked)"> 🔒 حالت دستی (بدون اصلاح خودکار)</label>';
+  });
+}
 function smartNeedsOptimize(p, i){
   if(!p._listing_id) return false;
+  if(productHumanLocked(p)) return false; // خودت یا Claude روی Etsy ویرایش کرده‌اید: دست نمی‌خورد
+  if(String(p.TYPE || p._type || '').toLowerCase() === 'physical' || /\bcustom\b|\bpersonali[sz]ed\b/i.test(String(p.TITLE || ''))) return false;
   if(typeof etsySyncState === 'function' && etsySyncState(i) === 'both') return false;
   const t = String(p.TITLE || ''), tags = String(p.TAGS || '').split(',').filter(Boolean);
-  if(titleRuleProblems(t, p).length || t.length > 140 || titleWordCount(t) > 14 || tags.length < 13) return true;
-  const a = S.analyzed[i]; return !isOptimizedIdx(i) && (!a || a.score < 70);
+  if(titleRuleProblems(t, p).length || t.length > 140 || tags.length < 13 || tagJunkList(tags).length) return true;
+  return false; // عنوان و تگ‌ها طبق قانون‌اند: دست‌نخورده می‌ماند (حتی اگر هنوز امتیاز سئو نگرفته)
 }
 async function smartSync(opts){
   opts = opts || {};
@@ -13918,7 +13988,8 @@ async function smartSync(opts){
   if(!S.shopId || !S.etsyOAuthToken){ if(!opts.silent) alert('این فروشگاه به Etsy وصل نیست — اول از تنظیمات «اتصال به Etsy» را انجام بده'); return; }
   const shopKey = S.shopId, shopName = S.shopName, st = await auditSettings(shopKey), sameShop = () => S.shopId === shopKey;
   if(opts.trigger === 'button' && !confirm('همگام‌سازی هوشمند «' + shopName + '»:\n۱) دریافت محصولات جدید/تغییرکرده از Etsy\n۲) بازرسی و اصلاح خودکار فروشگاه\n۳) بهینه‌سازی کامل تا ' + st.maxOptimize + ' محصول\n۴) ' + (st.autoPush ? 'ارسال همه‌ی تغییرها به Etsy' : 'تغییرها در برنامه می‌مانند (ارسال خودکار خاموش است)') + '\n\nادامه؟')) return;
-  SMART.running = true; window.__smartSyncing = true;
+  SMART.running = true; window.__smartSyncing = true; syncStopBtn(true);
+  const stopIf = () => { if(syncCancelled()) throw new Error('به دستور تو متوقف شد'); };
   const sum = {at: Date.now(), trigger: opts.trigger || 'button', fresh: 0, audited: 0, optimized: 0, pushed: 0, failed: 0, conflicts: 0};
   const bt = Busy.start('🔄 همگام‌سازی هوشمند «' + shopName + '»', {pct: 0});
   try{
@@ -13936,7 +14007,8 @@ async function smartSync(opts){
     const coolT = Date.now() - 21 * 864e5, recent = new Set();
     (await AuditDB.get(auditKey(shopKey, 'log'), [])).forEach(c => { if(c.status === 'applied' && c.lid && c.at > coolT && ['title', 'tags', 'description'].includes(c.field)) recent.add(String(c.lid)); });
     S.products.forEach(p => { if(p._optAt && p._optAt > coolT) recent.add(String(p._listing_id)); });
-    let optIdx = S.products.map((p, i) => i).filter(i => { const p = S.products[i], id = String(p._listing_id || ''); if(!p._listing_id) return false; if(freshIds.has(id)) return true; return !recent.has(id) && smartNeedsOptimize(p, i); }).slice(0, st.maxOptimize);
+    let optIdx = S.products.map((p, i) => i).filter(i => { const p = S.products[i], id = String(p._listing_id || ''); if(!p._listing_id) return false; if(recent.has(id)) return false; return smartNeedsOptimize(p, i); }).slice(0, st.maxOptimize);
+    stopIf();
     // ۲) بازرسی (بی‌صدا)
     Busy.set(bt, '۲/۴ بازرسی و اصلاح فروشگاه', 15);
     const run = await auditRun('apply', {silent: true, skipText: new Set(optIdx.map(i => String(S.products[i]._listing_id)))});
@@ -13944,7 +14016,9 @@ async function smartSync(opts){
     if(run && run.diffLids && run.diffLids.length){ const dl = new Set(run.diffLids); for(let k = optIdx.length - 1; k >= 0; k--) if(dl.has(String(S.products[optIdx[k]]._listing_id))) optIdx.splice(k, 1); }
     if(!sameShop()) throw new Error('فروشگاه وسط کار عوض شد');
     // ۳) بهینه‌سازی کامل
+    stopIf();
     for(const [k, i] of optIdx.entries()){
+      if(syncCancelled()) break;
       if(!sameShop()) throw new Error('فروشگاه وسط کار عوض شد');
       Busy.set(bt, '۳/۴ بهینه‌سازی ' + (k + 1) + ' از ' + optIdx.length + ': ' + String(S.products[i].TITLE || '').slice(0, 35), 40 + k / Math.max(1, optIdx.length) * 35);
       const before = S.products[i].TITLE + '|' + S.products[i].TAGS;
@@ -13952,12 +14026,14 @@ async function smartSync(opts){
       if(S.optimized[i] && before !== S.products[i].TITLE + '|' + S.products[i].TAGS) sum.optimized++;
     }
     saveCurrentShop();
+    stopIf();
     // ۴) ارسال
     if(st.autoPush){
       const list = S.products.map((p, i) => ({p, i})).filter(x => etsyNeedsPush(x.i));
       sum.conflicts = list.filter(x => etsySyncState(x.i) === 'both').length;
       const go = list.filter(x => etsySyncState(x.i) === 'local');
       for(const [k, x] of go.entries()){
+        if(syncCancelled()) break;
         if(!sameShop()) throw new Error('فروشگاه وسط کار عوض شد');
         Busy.set(bt, '۴/۴ ارسال به Etsy ' + (k + 1) + ' از ' + go.length, 76 + k / Math.max(1, go.length) * 23);
         if(await etsyUpdateListing(x.p)){ sum.pushed++; S.pushedToEtsy = S.pushedToEtsy || {}; S.pushedToEtsy[x.i] = true; } else sum.failed++;
@@ -13977,13 +14053,15 @@ async function smartSync(opts){
     if(document.getElementById('page-audit').classList.contains('active')) auditRender();
     renderDashHealth();
   }catch(e){ log('✗ همگام‌سازی هوشمند: ' + e.message, 'err'); if(!opts.silent) alert('همگام‌سازی ناموفق بود: ' + e.message); }
-  finally{ SMART.running = false; window.__smartSyncing = false; Busy.end(bt); }
+  finally{ SMART.running = false; window.__smartSyncing = false; Busy.end(bt); syncStopBtn(false); if(syncCancelled()){ window.__syncCancel = false; log('⏹ همگام‌سازی به دستور تو متوقف شد', 'warn'); } }
 }
+{ const _auditRender0 = auditRender; auditRender = async function(){ const r = await _auditRender0.apply(this, arguments); try{ renderAutoFixToggles(); }catch(e){} return r; }; }
 // زمان‌بندی: وقتی فروشگاه باز است و موعد بازرسی رسیده، خودکار اجرا می‌شود
 async function auditMaybeScheduled(){
   try{
     if(!S.shopId || !S.etsyOAuthToken || AUDIT.running) return;
     const st = await auditSettings(S.shopId);
+    if(st.manual !== false) return; // حالت دستی: اجرای خودکار نه
     if(!st.scheduleDays || (st.lastRun && Date.now() - st.lastRun < st.scheduleDays * 864e5)) return;
     if(!st.lastRun){ await AuditDB.set(auditKey(S.shopId, 'settings'), Object.assign({}, await AuditDB.get(auditKey(S.shopId, 'settings'), {}), {lastRun: Date.now()})); return; } // اولین بار: فقط شروع شمارش (اولین اجرا دستی باشد)
     log('🔄 موعد همگام‌سازی خودکار «' + S.shopName + '» رسیده — شروع شد', 'info');
@@ -14030,9 +14108,9 @@ async function auditRender(){
   const sevChips = last ? Object.keys(AUDIT_SEV).map(s => '<span style="display:inline-block;padding:3px 10px;border-radius:12px;background:' + AUDIT_SEV[s].bg + ';color:' + AUDIT_SEV[s].c + ';font-weight:700;font-size:12px;margin:2px">' + AUDIT_SEV[s].fa + ': ' + (last.counts[s] || 0) + '</span>').join('') : '';
   const ls = st.lastSync;
   const steps = [['📥', 'دریافت از Etsy', 'فقط محصولات جدید و تغییرکرده'], ['🩺', 'بازرسی', 'دسته، تکراری، Holiday، ویژه‌ها، اطلاعیه — مستقیم روی Etsy'], ['✨', 'بهینه‌سازی کامل', 'عنوان، تگ، توضیحات برای محصولات تازه و ضعیف (تا ' + st.maxOptimize + ' عدد)'], ['📤', 'ارسال و همگام', st.autoPush ? 'همه‌ی تغییرها به Etsy می‌رود' : 'خاموش — دستی ارسال کن']];
-  const flow = '<div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px"><div class="card-title">🔄 روند کار</div><button class="btn btn-primary btn-sm" onclick="smartSync({trigger:\'button\'})">🔄 همگام‌سازی هوشمند (همه‌ی مراحل)</button></div>' +
+  const flow = '<div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px"><div class="card-title">🔄 روند کار</div><span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="autofix-toggle"></span><button class="btn btn-primary btn-sm" onclick="smartSync({trigger:\'button\'})">🔄 همگام‌سازی هوشمند (همه‌ی مراحل)</button></span></div>' +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">' + steps.map((x, i) => '<div style="background:var(--surface3);border-radius:10px;padding:10px"><div style="font-weight:800;font-size:13px">' + x[0] + ' ' + (i + 1) + '. ' + x[1] + '</div><div style="font-size:11.5px;color:var(--text2);margin-top:4px;line-height:1.7">' + x[2] + '</div></div>').join('') + '</div>' +
-    '<div style="font-size:11.5px;color:var(--text3);margin-top:8px;line-height:1.8">' + (st.autoSyncOnLoad ? 'هر بار که «بارگذاری از Etsy» را بزنی، مراحل ۲ تا ۴ خودکار اجرا می‌شوند.' : 'اجرای خودکار بعد از «بارگذاری از Etsy» خاموش است.') + (ls ? ' · آخرین همگام‌سازی: ' + new Date(ls.at).toLocaleString('fa-IR') + ' — ' + ls.fresh + ' تازه، ' + ls.audited + ' اصلاح بازرسی، ' + ls.optimized + ' بهینه‌سازی، ' + ls.pushed + ' ارسال' + (ls.failed ? ', <span style="color:var(--red)">' + ls.failed + ' ناموفق</span>' : '') + (ls.conflicts ? '، ' + ls.conflicts + ' تعارض' : '') : '') + '</div></div>';
+    '<div style="font-size:11.5px;color:var(--text3);margin-top:8px;line-height:1.8">' + (st.manual !== false ? '🔒 حالت دستی روشن است: برنامه خودش هیچ محصولی را بررسی، بازنویسی یا ارسال نمی‌کند؛ هر مرحله فقط با دکمه‌ی خودت. حین کار هم دکمه‌ی «⏹ توقف» داری.' : (st.autoSyncOnLoad ? 'هر بار که «بارگذاری از Etsy» را بزنی، مراحل ۲ تا ۴ خودکار اجرا می‌شوند.' : 'اجرای خودکار بعد از «بارگذاری از Etsy» خاموش است.')) + (ls ? ' · آخرین همگام‌سازی: ' + new Date(ls.at).toLocaleString('fa-IR') + ' — ' + ls.fresh + ' تازه، ' + ls.audited + ' اصلاح بازرسی، ' + ls.optimized + ' بهینه‌سازی، ' + ls.pushed + ' ارسال' + (ls.failed ? ', <span style="color:var(--red)">' + ls.failed + ' ناموفق</span>' : '') + (ls.conflicts ? '، ' + ls.conflicts + ' تعارض' : '') : '') + '</div></div>';
   const health = await shopHealthHtml(false); if(S.shopId !== shopKey) return;
   top.innerHTML = health + flow + '<div class="card" style="margin-bottom:14px;display:flex;gap:18px;align-items:center;flex-wrap:wrap">' +
     '<div style="width:92px;height:92px;border-radius:50%;border:8px solid ' + scoreC + ';display:flex;align-items:center;justify-content:center;flex-direction:column"><div style="font-size:26px;font-weight:900;color:' + scoreC + '">' + (last ? last.score : '—') + '</div><div style="font-size:10px;color:var(--text3)">سلامت</div></div>' +
