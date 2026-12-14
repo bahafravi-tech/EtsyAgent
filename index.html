@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 1.78.0 -->
+<!-- APP_VERSION: 1.79.0 -->
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -697,7 +697,7 @@ margin:0;background:var(--paper);color:var(--ink);
     <div style="display:flex;flex-direction:column;gap:1px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="logo-name">Etsy <span>Agent</span> Pro</div>
-        <div class="logo-badge">v239</div>
+        <div class="logo-badge">v240</div>
       </div>
       <div style="font-size:10px;color:var(--text3);padding-right:2px" id="buildBadge">build 2026.10 · بازاریابی: رفع خطای ۵۰۰ موقع تحلیل طولانی + نمایش متن واقعی خطای سرور</div>
     </div>
@@ -2131,7 +2131,7 @@ begucheegift.etsy.com — Stencil" style="direction:ltr;resize:vertical"></texta
         <h3>آمادگی انتشار</h3>
         <p class="help">تا وقتی موردی باز است، بسته ساخته می‌شود اما ناقص خواهد بود.</p>
         <div id="st-checks"></div>
-        <div style="margin-top:12px"><button type="button" class="ghost mini" id="st-btnSendEtsy">📤 ارسال کامل به Etsy (پیش‌نویس + فایل‌ها + تصویرها)</button>
+        <div style="margin-top:12px"><button type="button" class="ghost mini" id="st-btnSendEtsy">📤 ارسال کامل به Etsy (پیش‌نویس + فایل‌ها + تصویرها)</button> <button type="button" class="ghost mini" id="st-btnEtsyImgs" title="برای محصولی که قبلاً روی Etsy رفته: فقط تصویرهایی که انتخاب می‌کنی روی همان لیستینگ جایگزین می‌شوند">🖼 جایگزینی تصویرهای تغییرکرده روی Etsy</button>
         <p class="help" style="margin-top:6px">منتشر نمی‌شود؛ فقط پیش‌نویس ساخته می‌شود تا خودت در Etsy بررسی و Publish کنی. آپلود فایل/تصویر نیاز دارد که رله‌ی Cloudflare آخرین نسخه‌ی <code>relay-worker.js</code> باشد.</p></div>
       </div>
       <div class="block">
@@ -12517,6 +12517,83 @@ async function fsEtsyPayload(p){
   }
   log("ℹ️ Etsy فقط ۵ فایل دیجیتال می‌پذیرد — فایل‌های چندتایی هر جایگاه در یک ZIP قرار گرفت", "warn"); return items;
 }
+// ── جایگزینی فقط تصویرهای تغییرکرده روی لیستینگی که قبلاً روی Etsy رفته ──
+const stImgSig = v => v ? [v.key, v.size, v.name].join("|") : "";
+async function studioUpdateEtsyImages(){
+  const p = cur();
+  let lid = String(p.etsyListingId || "").trim();
+  if(!lid){
+    const ans = prompt("این محصول هنوز از استودیو به Etsy فرستاده نشده یا شناسه‌اش ثبت نیست.\nشناسه یا لینک لیستینگ Etsy را بچسبان:", "");
+    const m = String(ans || "").match(/(\d{6,})/); if(!m) return; lid = m[1]; p.etsyListingId = lid; save();
+  }
+  if(!S.etsyOAuthToken) return toast("اول در تنظیمات «اتصال به Etsy» را انجام بده.");
+  const bt = Busy.start("خواندن تصویرهای فعلی لیستینگ از Etsy");
+  let etsy = [];
+  try{ etsy = ((await etsyApiGetWithAuth("https://openapi.etsy.com/v3/application/listings/" + lid + "/images")).results || []).slice().sort((a, b) => (a.rank || 0) - (b.rank || 0)); }
+  catch(e){ Busy.end(bt); return toast("خواندن تصویرهای Etsy ناموفق بود: " + e.message); }
+  Busy.end(bt);
+  const slots = IMG_SLOTS.filter(sl => p.images[sl.k]), known = p.etsyImg || {}, rows = [];
+  slots.forEach((sl, k) => {
+    const v = p.images[sl.k], rec = known[sl.k];
+    let im = rec && rec.id ? etsy.find(x => String(x.listing_image_id) === String(rec.id)) : null, guessed = false;
+    if(!im){ im = etsy[k] || null; guessed = true; }                       // محصولی که قبل از این نسخه فرستاده شده: به ترتیب
+    const changed = rec ? rec.sig !== stImgSig(v) : false;
+    rows.push({sl, v, im, guessed, changed, idx: IMG_SLOTS.findIndex(x => x.k === sl.k)});
+  });
+  const ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100002;display:flex;align-items:center;justify-content:center;direction:rtl";
+  const urls = [];
+  const body = await Promise.all(rows.map(async (r, i) => {
+    const b = await blobGet(r.v.key); const u = b ? URL.createObjectURL(b) : ""; if(u) urls.push(u);
+    const et = r.im ? (r.im.url_170x135 || r.im.url_75x75 || r.im.url_fullxfull) : "";
+    return '<label style="display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid #eee;cursor:pointer">' +
+      '<input type="checkbox" data-i="' + i + '" ' + (r.changed ? "checked" : "") + ' style="width:18px;height:18px">' +
+      '<span style="width:150px;font-size:12.5px">' + fa(r.idx + 1) + ". " + esc(r.sl.t) + (r.changed ? ' <b style="color:#c2410c">· تغییر کرده</b>' : "") + (r.guessed && r.im ? '<br><span style="color:#888;font-size:11px">جفت‌شده به ترتیب — با چشم چک کن</span>' : "") + '</span>' +
+      '<span style="font-size:11px;color:#888">Etsy</span>' + (et ? '<img src="' + esc(et) + '" style="width:84px;height:84px;object-fit:cover;border-radius:6px;border:1px solid #ddd">' : '<span style="width:84px;font-size:11px;color:#888">(روی Etsy نیست — اضافه می‌شود)</span>') +
+      '<span style="font-size:18px">←</span>' +
+      '<span style="font-size:11px;color:#888">استودیو</span>' + (u ? '<img src="' + u + '" style="width:84px;height:84px;object-fit:cover;border-radius:6px;border:1px solid #ddd">' : "") + '</label>';
+  }));
+  ov.innerHTML = '<div style="background:#fff;color:#222;border-radius:14px;max-width:640px;width:94vw;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)">' +
+    '<div style="padding:14px 16px;border-bottom:1px solid #eee"><b>جایگزینی تصویرها روی Etsy</b> <span style="color:#888;font-size:12px">(لیستینگ ' + esc(lid) + ')</span><div style="font-size:12px;color:#666;margin-top:6px;line-height:1.8">فقط تصویرهای تیک‌خورده جایگزین می‌شوند و بقیه، همراه با عنوان، تگ، توضیحات، فایل‌ها و قیمت دست نمی‌خورند. تصویر تازه در همان جایگاه با متن ALT همان جایگاه گذاشته و نسخه‌ی قدیمی حذف می‌شود. لیستینگ منتشرشده منتشر می‌ماند.</div></div>' +
+    '<div style="overflow:auto;padding:4px 12px">' + body.join("") + '</div>' +
+    '<div style="padding:12px 16px;border-top:1px solid #eee;display:flex;gap:8px;justify-content:flex-start"><button type="button" id="stImgGo" style="background:#e8590c;color:#fff;border:0;border-radius:8px;padding:9px 18px;font:inherit;font-weight:700;cursor:pointer">جایگزین کن</button><button type="button" id="stImgCancel" style="background:#fff;color:#333;border:1px solid #ccc;border-radius:8px;padding:9px 18px;font:inherit;cursor:pointer">انصراف</button></div></div>';
+  document.body.appendChild(ov);
+  const close = () => { ov.remove(); urls.forEach(u => URL.revokeObjectURL(u)); };
+  ov.querySelector("#stImgCancel").onclick = close;
+  ov.querySelector("#stImgGo").onclick = async () => {
+    const pick = [...ov.querySelectorAll("input[data-i]:checked")].map(x => rows[Number(x.dataset.i)]);
+    close();
+    if(!pick.length) return toast("هیچ تصویری انتخاب نشد.");
+    await stReplaceEtsyImages(p, lid, pick);
+  };
+}
+async function stReplaceEtsyImages(p, lid, pick){
+  const bt = Busy.start("جایگزینی تصویرها روی Etsy", {pct: 0}), sleep = ms => new Promise(r => setTimeout(r, ms));
+  const shopId = await resolveEtsyShopId(), delUrl = id => "https://openapi.etsy.com/v3/application/shops/" + shopId + "/listings/" + lid + "/images/" + id;
+  const getImgs = async () => ((await etsyApiGetWithAuth("https://openapi.etsy.com/v3/application/listings/" + lid + "/images")).results || []).slice().sort((a, b) => (a.rank || 0) - (b.rank || 0));
+  let ok = 0; const errs = [];
+  try{
+    let curImgs = await getImgs();
+    for(const [k, r] of pick.entries()){
+      Busy.set(bt, "تصویر " + fa(k + 1) + " از " + fa(pick.length) + ": " + r.sl.t, k / pick.length * 100);
+      try{
+        const b = await blobGet(r.v.key); if(!b) throw new Error("فایل تصویر در استودیو پیدا نشد");
+        const alt = String(altResolved(p)[r.idx] || "").slice(0, 250);
+        const old = r.im ? curImgs.find(x => String(x.listing_image_id) === String(r.im.listing_image_id)) : null;
+        const rank = old ? old.rank : Math.min(20, curImgs.length + 1);
+        const full = curImgs.length >= 20;
+        if(old && full) await etsyAuthed("DELETE", delUrl(old.listing_image_id));
+        const d = await etsyMultipartPost("listings/" + lid + "/images", {rank, alt_text: alt}, "image", b, r.v.name || (r.sl.f + ".jpg"));
+        if(old && !full) await etsyAuthed("DELETE", delUrl(old.listing_image_id));
+        p.etsyImg = p.etsyImg || {}; p.etsyImg[r.sl.k] = {id: d && d.listing_image_id ? String(d.listing_image_id) : "", sig: stImgSig(r.v)};
+        ok++; save(); curImgs = await getImgs(); await sleep(500);
+      }catch(e){ errs.push(r.sl.t + ": " + e.message); }
+    }
+  }catch(e){ errs.push(e.message); }
+  finally{ Busy.end(bt); }
+  log("🖼 Etsy (ID " + lid + "): " + ok + " از " + pick.length + " تصویر جایگزین شد" + (errs.length ? " — خطا: " + errs.join(" | ") : ""), errs.length ? "warn" : "ok");
+  alert((errs.length ? "⚠ " : "✅ ") + fa(ok) + " از " + fa(pick.length) + " تصویر روی Etsy جایگزین شد." + (errs.length ? "\n\nخطاها:\n" + errs.join("\n") : "") + "\n\nبقیه‌ی لیستینگ دست نخورد.");
+}
 async function studioSendToEtsy(){
   const bt = Busy.start("ارسال کامل به Etsy", {pct: 0});
   try{ return await studioSendToEtsyCore(bt); } finally { Busy.end(bt); }
@@ -12549,7 +12626,7 @@ async function studioSendToEtsyCore(bt){
   Busy.set(bt, "ساخت پیش‌نویس روی Etsy", 3);
   const ok = await etsyCreateDraftListing(item);
   if(!ok) return toast("ساخت پیش‌نویس ناموفق بود — جزئیات را در «لاگ فعالیت» ببین.");
-  const lid = item.etsyListingId; p.etsyListingId = lid; save();
+  const lid = item.etsyListingId; p.etsyListingId = lid; p.etsyImg = {}; save();
   let fOk = 0, iOk = 0, errs = [];
   for(const [i, s] of files.entries()){
     try{
@@ -12561,7 +12638,8 @@ async function studioSendToEtsyCore(bt){
   for(const [i, s] of imgs.entries()){
     try{
       const v = p.images[s.k], b = await blobGet(v.key), idx = IMG_SLOTS.findIndex(x => x.k === s.k);
-      await etsyMultipartPost("listings/" + lid + "/images", {rank: idx+1, alt_text: altResolved(p)[idx].slice(0,250)}, "image", b, v.name || (s.f + ".jpg"));
+      const di = await etsyMultipartPost("listings/" + lid + "/images", {rank: idx+1, alt_text: altResolved(p)[idx].slice(0,250)}, "image", b, v.name || (s.f + ".jpg"));
+      p.etsyImg = p.etsyImg || {}; p.etsyImg[s.k] = {id: di && di.listing_image_id ? String(di.listing_image_id) : "", sig: stImgSig(v)};
       iOk++; Busy.set(bt, "آپلود تصویر " + fa(iOk) + " از " + fa(imgs.length), 5 + (fOk+iOk)/(files.length+imgs.length+vidList.length)*95); toast("🖼 تصویر " + fa(iOk) + "/" + fa(imgs.length) + " آپلود شد");
     }catch(e){ errs.push(s.t + ": " + e.message); }
   }
@@ -12606,6 +12684,7 @@ if($("st-dzShapeFile")) $("st-dzShapeFile").onchange = async e => {
 if($("st-dzShapeClear")) $("st-dzShapeClear").onclick = () => { dzState.userOutline = null; $("st-dzShapeInfo").textContent = ""; };
 if($("st-dzSkip")) $("st-dzSkip").onclick = () => { const b = $("st-dzBrief").value.trim(); if(!b) return toast("اول ایده‌ی محصول رو بنویس."); dzState.brief = b; dzState.qa = []; $("st-dzQs").innerHTML = ""; dzDesign(""); };
 if($("st-btnSendEtsy")) $("st-btnSendEtsy").onclick = studioSendToEtsy;
+if($("st-btnEtsyImgs")) $("st-btnEtsyImgs").onclick = studioUpdateEtsyImages;
 /* ===================== ویدیوهای لیستینگ (۲ ویدیو، ساخته‌شده در مرورگر با Canvas + MediaRecorder) ===================== */
 const VID_SLOTS = [
   {k:"vid3d",   t:"ویدیو چرخش ۳بعدی محصول",   f:"Video-01-Turntable",  d:"محصول با شکل واقعی‌اش ۳۶۰ درجه می‌چرخد (شکل را در بلوک «شکل ۳بعدی محصول» بالا مشخص کن)"},
