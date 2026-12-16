@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 1.79.0 -->
+<!-- APP_VERSION: 1.80.0 -->
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -697,7 +697,7 @@ margin:0;background:var(--paper);color:var(--ink);
     <div style="display:flex;flex-direction:column;gap:1px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="logo-name">Etsy <span>Agent</span> Pro</div>
-        <div class="logo-badge">v240</div>
+        <div class="logo-badge">v241</div>
       </div>
       <div style="font-size:10px;color:var(--text3);padding-right:2px" id="buildBadge">build 2026.10 · بازاریابی: رفع خطای ۵۰۰ موقع تحلیل طولانی + نمایش متن واقعی خطای سرور</div>
     </div>
@@ -6631,7 +6631,21 @@ const DESC_FORMAT_RULES=`DESCRIPTION FORMAT (mandatory — it must be easy for b
 - Plain text only (no markdown, no HTML, no ** or #).
 - Start with a 1-2 sentence keyword-rich hook (the first 160 characters carry the main keywords).
 - Then short sections. Each section has a heading line that STARTS WITH AN ICON EMOJI (e.g. 📦 WHAT'S INCLUDED, 📏 SIZE, ✂️ COMPATIBLE WITH, 🛠 HOW TO USE, ⬇️ INSTANT DOWNLOAD, ❤️ PERFECT FOR) followed by bullet lines that each start with "• " or "✔ " — ONE fact per bullet, max ~15 words. Put a blank line between sections.
+- The LAST section must be exactly: "📍 MADE IN ISTANBUL" with the bullet "• Designed and made in our studio in Istanbul, Turkey" (plus "• Shipped from Istanbul, Turkey" for physical items). Never write a different country or city of origin.
 - Keep EVERY factual detail from the original (sizes, file formats, what's included, usage/licence notes, the "digital download — no physical item will be shipped" notice). You may reorganize and improve the wording, but never invent facts and never replace it with generic text.`;
+// محل طراحی و تولید: Etsy باید بداند محصولات در استانبول طراحی، تولید (و برای محصول فیزیکی ارسال) می‌شوند.
+// پیش از هر ارسال توضیحات به Etsy (ساخت پیش‌نویس، به‌روزرسانی، بازرسی) اضافه می‌شود؛ اگر Istanbul از قبل در متن باشد تکرار نمی‌شود.
+const ORIGIN_RE = /\bistanbul\b/i;
+function originBlock(physical){
+  return physical
+    ? '📍 MADE IN ISTANBUL\n• Designed and made in our studio in Istanbul, Turkey\n• Shipped from Istanbul, Turkey'
+    : '📍 MADE IN ISTANBUL\n• Designed and made in our studio in Istanbul, Turkey\n• Delivered as a digital download';
+}
+function withOrigin(desc, physical){
+  const d = String(desc || '').trim();
+  if(!d || ORIGIN_RE.test(d)) return d;
+  return d + '\n\n' + originBlock(!!physical);
+}
 function normalizeDescription(d){
   return bannedReplace(String(d||'')).text.replace(/\r/g,'').replace(/\*\*(.+?)\*\*/g,'$1').replace(/^[ \t]*[-*–][ \t]+/gm,'• ').replace(/\n{3,}/g,'\n\n').trim();
 }
@@ -6823,6 +6837,7 @@ async function etsyUpdateListing(product, _isRetry){
   bannedFixProduct(product);
   const safeTitle=sanitizeEtsyTitle(product.TITLE);
   if(safeTitle!==product.TITLE) product.TITLE=safeTitle;
+  if(product.DESCRIPTION){ const od = withOrigin(product.DESCRIPTION, product._physical === true); if(od !== product.DESCRIPTION) product.DESCRIPTION = od; }
   const body={
     title:safeTitle,
     tags:etsyCleanTags(product.TAGS),
@@ -6953,7 +6968,7 @@ async function etsyCreateDraftListing(item, _isRetry, _noMat, _wmIdx, _noSec){
     .slice(0,13);
   const body={
     title:limitTitle(sanitizeEtsyTitle(item.title)),
-    description:normalizeDescription(item.description),
+    description:withOrigin(normalizeDescription(item.description), item.physical === true),
     price,
     quantity:999,
     who_made:'i_did',
@@ -8493,7 +8508,7 @@ function etsyBuildProduct(l){
     TITLE: l.title || '', DESCRIPTION: l.description || '', PRICE: (l.price?.amount || 0) / (l.price?.divisor || 100) + '', CURRENCY_CODE: l.price?.currency_code || 'USD',
     QUANTITY: l.quantity + '', TAGS: (l.tags || []).join(','), MATERIALS: (l.materials || []).join(','), ...imgObj,
     'VARIATION 1 TYPE': '', 'VARIATION 1 NAME': '', 'VARIATION 1 VALUES': '', 'VARIATION 2 TYPE': '', 'VARIATION 2 NAME': '', 'VARIATION 2 VALUES': '',
-    SKU: l.sku || '', _listing_id: l.listing_id, _etsy_hash: etsyListingHash(l), _img_v: 2, _etsy_mod: etsyModOf(l)
+    SKU: l.sku || '', _listing_id: l.listing_id, _etsy_hash: etsyListingHash(l), _img_v: 2, _etsy_mod: etsyModOf(l), _physical: l.type === 'physical' || l.is_digital === false
   };
 }
 async function loadFromEtsy(full){
@@ -9367,7 +9382,7 @@ async function etsyUploadListing(product){
   try{
     const body={
       title:product.TITLE,
-      description:product.DESCRIPTION||'',
+      description:withOrigin(product.DESCRIPTION||'', product._physical === true),
       price:{amount:Math.round((parseFloat(product.PRICE)||0)*100),divisor:100,currency_code:product.CURRENCY_CODE||'USD'},
       quantity:parseInt(product.QUANTITY)||10,
       tags:etsyCleanTags(product.TAGS),
@@ -13421,7 +13436,7 @@ const AuditDB = {
 };
 const AUDIT_DEFAULTS = { maxChanges: 50, scheduleDays: 7, dupMode: 'differentiate', autoSyncOnLoad: true, autoPush: true, maxOptimize: 20, fix: { category: true, description: true, title: true, tags: true, attributes: true, featured: true, duplicates: true, shopText: true } };
 const AUDIT_SEV = { critical: {fa: 'بحرانی', c: '#b91c1c', bg: '#fee2e2', w: 10}, high: {fa: 'زیاد', c: '#c2410c', bg: '#ffedd5', w: 5}, medium: {fa: 'متوسط', c: '#a16207', bg: '#fef9c3', w: 2}, low: {fa: 'کم', c: '#475569', bg: '#f1f5f9', w: 0.5} };
-const AUDIT_CHECK_FA = { category: 'دسته‌بندی', description: 'توضیحات', duplicate: 'تکراری', title: 'عنوان', tags: 'تگ‌ها', attributes: 'ویژگی‌ها (Holiday)', price: 'قیمت', discount: 'تخفیف دائمی', featured: 'محصولات ویژه', media: 'تصویر و ویدیو', shopText: 'متن فروشگاه', seasonal: 'فصلی', locked: '🔒 ویرایش‌شده توسط تو/Claude' };
+const AUDIT_CHECK_FA = { category: 'دسته‌بندی', description: 'توضیحات', duplicate: 'تکراری', title: 'عنوان', tags: 'تگ‌ها', attributes: 'ویژگی‌ها (Holiday)', price: 'قیمت', discount: 'تخفیف دائمی', featured: 'محصولات ویژه', media: 'تصویر و ویدیو', shopText: 'متن فروشگاه', seasonal: 'فصلی', origin: '📍 محل تولید (استانبول)', locked: '🔒 ویرایش‌شده توسط تو/Claude' };
 const AUDIT_FIELD_FA = { title: 'عنوان', description: 'توضیحات', tags: 'تگ‌ها', taxonomy_id: 'دسته‌بندی', state: 'وضعیت', featured_rank: 'ویژه', property: 'ویژگی', announcement: 'اطلاعیه‌ی فروشگاه', sale_message: 'پیام بعد از خرید' };
 const auditKey = (shopKey, k) => 'audit:' + shopKey + ':' + k;
 let AUDIT = { running: false, tab: 'fixed', view: null };
@@ -13640,7 +13655,9 @@ function auditChecks(snap, o){
     }
     // ۲. توضیحات خراب
     const dp = auditDescProblems(l.description, l.is_digital);
-    if(dp.length){ const nd = auditCleanDesc(l.description, l.is_digital); if(nd && nd !== l.description.trim()) add({check: 'description', sev: 'high', lid: l.listing_id, msg: dp.join('، '), fix: {field: 'description', value: nd, kind: 'description'}}); }
+    if(dp.length){ const nd = auditCleanDesc(l.description, l.is_digital); if(nd && nd !== l.description.trim()) add({check: 'description', sev: 'high', lid: l.listing_id, msg: dp.join('، '), fix: {field: 'description', value: withOrigin(nd, !l.is_digital), kind: 'description', physical: !l.is_digital}}); }
+    // محل طراحی و تولید (استانبول) — به درخواست صاحب فروشگاه در همه‌ی لیستینگ‌ها؛ فقط یک بخش به انتهای توضیحات اضافه می‌شود (حتی روی لیستینگ قفل)
+    else if(String(l.description || '').trim() && !ORIGIN_RE.test(l.description)) add({check: 'origin', sev: 'high', lid: l.listing_id, msg: 'محل طراحی و تولید (Istanbul, Turkey) در توضیحات نیامده — بخش «📍 MADE IN ISTANBUL» به انتها اضافه می‌شود', fix: {field: 'description', value: withOrigin(l.description, !l.is_digital), kind: 'description', physical: !l.is_digital}});
     // ۴. عنوان
     const tp = auditTitleProblems(l, ctx);
     if(locked || noText){ if(tp.p.length || auditTagProblems(l).p.length) add({check: 'locked', sev: 'low', lid: l.listing_id, msg: locked ? '🔒 بعد از آخرین تغییرِ برنامه، روی Etsy (به دست خودت یا Claude) ویرایش شده — عنوان، تگ و توضیحاتش خودکار عوض نمی‌شود' : 'محصول فیزیکی یا سفارشی — متنش خودکار عوض نمی‌شود', fix: null}); }
@@ -13909,6 +13926,7 @@ async function auditApplyOne(shopId, c, value){
     return auditWrite(base + '/listings/' + c.lid + '/properties/' + c.property_id, 'DELETE', undefined);
   }
   if(c.field === 'announcement' || c.field === 'sale_message') return auditWrite(base, 'PUT', {[c.field]: value || ''});
+  if(c.field === 'description' && value) value = withOrigin(value, c.physical === true);
   const body = {[c.field]: c.field === 'tags' ? etsyCleanTags(value) : value};
   return auditWrite(base + '/listings/' + c.lid, 'PATCH', body);
 }
