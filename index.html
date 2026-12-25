@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 1.82.0 -->
+<!-- APP_VERSION: 1.82.1 -->
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -697,7 +697,7 @@ margin:0;background:var(--paper);color:var(--ink);
     <div style="display:flex;flex-direction:column;gap:1px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="logo-name">Etsy <span>Agent</span> Pro</div>
-        <div class="logo-badge">v244</div>
+        <div class="logo-badge">v245</div>
       </div>
       <div style="font-size:10px;color:var(--text3);padding-right:2px" id="buildBadge">build 2026.10 · بازاریابی: رفع خطای ۵۰۰ موقع تحلیل طولانی + نمایش متن واقعی خطای سرور</div>
     </div>
@@ -14851,20 +14851,27 @@ function vpRender(){
   document.getElementById('vpGo').disabled = !ok;
 }
 function vpToggleAll(on){ vpPick = new Set(on ? vpRows().filter(x => !x.hold).map(x => x.id) : []); vpRender(); }
-function vpCover(file){
+function vpCoverOnce(file, waitMs){
   return new Promise((res, rej) => {
-    const v = document.createElement('video'), url = URL.createObjectURL(file); let done = false;
-    const fin = (err, b) => { if(done) return; done = true; URL.revokeObjectURL(url); err ? rej(err) : res(b); };
-    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
-    v.onloadedmetadata = () => { v.currentTime = Math.min(1.2, (v.duration || 3) / 3); };
-    v.onseeked = () => { try{
+    const v = document.createElement('video'), url = URL.createObjectURL(file); let done = false, timer = null;
+    // ویدیو داخل صفحه (بیرون از دید) گذاشته می‌شود؛ مرورگر ویدیوی جداشده از صفحه یا در تب پس‌زمینه را گاهی اصلاً بارگذاری نمی‌کند
+    v.style.cssText = 'position:fixed;left:-9999px;top:0;width:160px;height:90px;opacity:0;pointer-events:none';
+    const fin = (err, b) => { if(done) return; done = true; clearTimeout(timer); try{ v.pause(); v.removeAttribute('src'); v.load(); v.remove(); }catch(e){} URL.revokeObjectURL(url); err ? rej(err) : res(b); };
+    const grab = () => { try{
       const w = v.videoWidth, h = v.videoHeight; if(!w || !h) return fin(new Error('ابعاد ویدیو خوانده نشد'));
       const sc = Math.min(1, 1000 / w), c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
       c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(b => b ? fin(null, b) : fin(new Error('عکس ساخته نشد')), 'image/jpeg', 0.9);
     }catch(e){ fin(e); } };
-    v.onerror = () => fin(new Error('مرورگر این ویدیو را باز نکرد'));
-    setTimeout(() => fin(new Error('ساخت عکس از ویدیو طول کشید')), 20000);
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.onloadeddata = () => { const t = Math.min(1.2, (v.duration || 3) / 3); if(t > 0.05){ v.onseeked = grab; v.currentTime = t; setTimeout(() => { if(!done && v.readyState >= 2) grab(); }, 6000); } else grab(); };
+    v.onerror = () => fin(new Error('مرورگر این ویدیو را باز نکرد (کدک پشتیبانی نمی‌شود)'));
+    timer = setTimeout(() => { if(!done && v.readyState >= 2) grab(); else fin(new Error('ساخت عکس از ویدیو طول کشید')); }, waitMs);
+    document.body.appendChild(v); v.src = url; v.load();
   });
+}
+async function vpCover(file){
+  try{ return await vpCoverOnce(file, 30000); }
+  catch(e){ if(/کدک/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 800)); return await vpCoverOnce(file, 45000); }
 }
 function vpTags(s){ return String(s || '').split(/[\s,]+/).map(t => t.replace(/^#/, '').trim()).filter(Boolean).join(','); }
 async function vpPost(path, body, isForm){
@@ -14878,7 +14885,8 @@ async function vpImport(){
   if(!confirm(rows.length + ' ویدیو وارد و زمان‌بندی شود؟\n\nیوتیوب: ' + nY + ' · پینترست: ' + nP + '\n\nهر مورد سر روز و ساعت خودش با Cron منتشر می‌شود. ورود دوباره‌ی همین برنامه، مورد تکراری نمی‌سازد.')) return;
   const go = document.getElementById('vpGo'), stop = document.getElementById('vpStop'), msg = document.getElementById('vpMsg');
   go.disabled = true; stop.classList.remove('hidden'); stop.textContent = '⏹ توقف'; vpCancel = false;
-  const bt = Busy.start('📥 ورود برنامه‌ی ویدیو', {pct: 0}); const res = {ok: 0, skip: 0, fail: []};
+  toast('تا پایان ورود روی همین تب بمان؛ مرورگر در تب پس‌زمینه ویدیو را باز نمی‌کند');
+  const bt = Busy.start('📥 ورود برنامه‌ی ویدیو — روی همین تب بمان', {pct: 0}); const res = {ok: 0, skip: 0, fail: []};
   try{
     for(const [k, x] of rows.entries()){
       if(vpCancel){ log('⏹ ورود برنامه‌ی ویدیو متوقف شد (' + k + ' از ' + rows.length + ')', 'warn'); break; }
@@ -14889,22 +14897,24 @@ async function vpImport(){
           caption: net === 'youtube' ? String(x.desc || '') + (x.link ? '\n\nFind it on Etsy: ' + x.link : '') : String(x.desc || ''),
           scheduled_at: vpWhen(x, net === 'youtube' ? 'yt' : 'pin')}));
         const d = await vpPost('import_video_plan.php', {items});
-        let cover = null;
-        for(const r of d.items || []){
-          if(r.error) throw new Error(r.error);
+        const R = d.items || []; for(const r of R) if(r.error) throw new Error(r.error);
+        // اول عکس پین (تا تب هنوز جلوی چشم است)، بعد آپلود ویدیو؛ شکست یکی، دیگری را خراب نمی‌کند
+        for(const net of ['pinterest', 'youtube']){
+          const r = R.find(z => z.ref.split(':').pop() === net); if(!r) continue;
           if(r.published){ res.skip++; continue; }
-          const net = r.ref.split(':').pop();
-          if(net === 'youtube' && !r.has_video){ const fd = new FormData(); fd.append('id', String(r.id)); fd.append('file', f, vpBase(x.file)); await vpPost('upload_video.php', fd, true); }
-          if(net === 'pinterest' && !r.has_image){ cover = cover || await vpCover(f); const fd = new FormData(); fd.append('id', String(r.id)); fd.append('file', cover, 'cover.jpg'); await vpPost('upload_slide.php', fd, true); }
-          await vpPost('update_content.php', {id: r.id, status: 'approved', platforms: [net]});
-          res.ok++;
+          try{
+            if(net === 'youtube' && !r.has_video){ const fd = new FormData(); fd.append('id', String(r.id)); fd.append('file', f, vpBase(x.file)); await vpPost('upload_video.php', fd, true); }
+            if(net === 'pinterest' && !r.has_image){ const cover = await vpCover(f); const fd = new FormData(); fd.append('id', String(r.id)); fd.append('file', cover, 'cover.jpg'); await vpPost('upload_slide.php', fd, true); }
+            await vpPost('update_content.php', {id: r.id, status: 'approved', platforms: [net]});
+            res.ok++; res[net] = (res[net] || 0) + 1;
+          }catch(e){ res.fail.push((net === 'youtube' ? 'یوتیوب' : 'پینترست') + ' · ' + x.title + ': ' + e.message); log('✗ ' + net + ' «' + x.title + '»: ' + e.message, 'err'); }
         }
       }catch(e){ res.fail.push(x.title + ': ' + e.message); log('✗ ورود ویدیو «' + x.title + '»: ' + e.message, 'err'); }
     }
   } finally { Busy.end(bt); go.disabled = false; stop.classList.add('hidden'); }
-  const sum = '✅ ' + res.ok + ' آیتم زمان‌بندی شد' + (res.skip ? ' · ' + res.skip + ' قبلاً منتشر شده بود' : '') + (res.fail.length ? ' · ✗ ' + res.fail.length + ' ناموفق' : '');
+  const sum = '✅ ' + res.ok + ' آیتم زمان‌بندی شد (یوتیوب ' + (res.youtube || 0) + '، پینترست ' + (res.pinterest || 0) + ')' + (res.skip ? ' · ' + res.skip + ' قبلاً منتشر شده بود' : '') + (res.fail.length ? ' · ✗ ' + res.fail.length + ' ناموفق' : '');
   msg.textContent = sum; log('📥 ' + sum, res.fail.length ? 'warn' : 'ok');
-  alert(sum + (res.fail.length ? '\n\n' + res.fail.slice(0, 8).join('\n') + (res.fail.length > 8 ? '\n… بقیه در «لاگ فعالیت‌ها»' : '') + '\n\nبرای ادامه، همین برنامه را دوباره وارد کن؛ موارد واردشده تکرار نمی‌شوند.' : ''));
+  alert(sum + (res.fail.length ? '\n\n' + res.fail.slice(0, 8).join('\n') + (res.fail.length > 8 ? '\n… بقیه در «لاگ فعالیت‌ها»' : '') + '\n\nبرای ادامه دوباره «وارد کن» را بزن و تا تمام شدن روی همین تب بمان؛ موارد واردشده تکرار و دوباره آپلود نمی‌شوند.' : ''));
   try{ loadContentReview(); }catch(e){}
 }
 </script>
