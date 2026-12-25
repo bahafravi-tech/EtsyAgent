@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 1.82.1 -->
+<!-- APP_VERSION: 1.82.2 -->
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -697,7 +697,7 @@ margin:0;background:var(--paper);color:var(--ink);
     <div style="display:flex;flex-direction:column;gap:1px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="logo-name">Etsy <span>Agent</span> Pro</div>
-        <div class="logo-badge">v245</div>
+        <div class="logo-badge">v246</div>
       </div>
       <div style="font-size:10px;color:var(--text3);padding-right:2px" id="buildBadge">build 2026.10 · بازاریابی: رفع خطای ۵۰۰ موقع تحلیل طولانی + نمایش متن واقعی خطای سرور</div>
     </div>
@@ -5146,6 +5146,29 @@ async function generateAllCrDrafts(){
 }
 const crStatusLabel = { draft:'📝 پیش‌نویس', generated:'✍️ کپشن آماده', review:'⏳ آماده‌ی بررسی', approved:'✅ تأییدشده — منتظر انتشار', published:'📤 منتشرشده', rejected:'🗑 ردشده', failed:'❌ ناموفق' };
 const crStatusBadgeClass = { draft:'badge-neutral', generated:'badge-info', review:'badge-wait', approved:'badge-ok', published:'badge-ok', rejected:'badge-no', failed:'badge-no' };
+// کجا منتشر شد: لینک پست منتشرشده در هر شبکه (از شناسه‌ای که شبکه برگردانده)
+function crPubLink(ps){
+  if(!ps || ps.status !== 'published') return '';
+  const id = String(ps.external_id || '').trim(); if(!id) return '';
+  if(ps.platform === 'youtube') return 'https://youtu.be/' + encodeURIComponent(id);
+  if(ps.platform === 'pinterest') return id === 'rss-feed' ? '' : 'https://www.pinterest.com/pin/' + encodeURIComponent(id) + '/';
+  if(ps.platform === 'facebook') return 'https://www.facebook.com/' + encodeURIComponent(id);
+  return '';
+}
+function crPubNote(ps){
+  if(!ps) return '';
+  if(ps.status === 'published' && ps.platform === 'pinterest' && ps.external_id === 'rss-feed') return 'به فید RSS پینترست اضافه شد؛ خود پینترست معمولاً تا ۲۴ ساعت بعد آن را در بوردی که برای فید گذاشته‌ای پین می‌کند';
+  if(ps.status === 'published' && ps.platform === 'instagram') return 'در صفحه‌ی اینستاگرام همین فروشگاه منتشر شد';
+  if(ps.status === 'published' && ps.platform === 'telegram') return 'در کانال تلگرام همین فروشگاه منتشر شد';
+  return '';
+}
+function crPlatBadges(item){
+  return (item.platforms || []).map(ps => {
+    const ic = ps.status === 'published' ? '✅' : ps.status === 'failed' ? '❌' : '⏳', nm = crPlatformLabel[ps.platform] || ps.platform, url = crPubLink(ps);
+    const tip = ps.status === 'published' ? 'منتشر شد' + (ps.published_at ? ' — ' + new Date(String(ps.published_at).replace(' ', 'T')).toLocaleString('fa-IR') : '') + (url ? ' — برای دیدن کلیک کن' : (crPubNote(ps) ? ' — ' + crPubNote(ps) : '')) : ps.status === 'failed' ? 'خطا: ' + String(ps.error_text || '').slice(0, 200) : (item.scheduled_at ? 'در انتظار زمان‌بندی' : 'در انتظار انتشار');
+    return url ? '<a href="' + escHtml(url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="' + escHtml(tip) + '" style="color:var(--blue,#1971c2);text-decoration:none">' + ic + ' ' + escHtml(nm) + ' ↗</a>' : '<span title="' + escHtml(tip) + '">' + ic + ' ' + escHtml(nm) + '</span>';
+  }).join(' · ');
+}
 const crPlatformLabel = { telegram:'تلگرام', instagram:'اینستاگرام', pinterest:'پینترست', facebook:'فیسبوک', youtube:'یوتیوب (ویدیو)' };
 const crPlatformClass = { pending:'badge-wait', published:'badge-ok', failed:'badge-no' };
 const crPlatformText = { pending:'⏳ در صف', published:'✅ منتشرشد', failed:'❌ خطا' };
@@ -5185,7 +5208,7 @@ function renderContentReviewList(items){
       ${!crSelectMode&&item.status!=='rejected'&&item.status!=='published'?`<button class="btn btn-primary btn-sm" style="width:100%;margin-bottom:8px" onclick="event.stopPropagation();crPublishNow(${item.id}, this)">🚀 انتشار فوری</button>`:''}
       <div style="font-size:11px;color:var(--text3);display:flex;justify-content:space-between;align-items:center;gap:6px">
         <span>${dateStr}</span>
-        <span style="text-align:left">${platformNames||'—'}</span>
+        <span style="text-align:left">${crPlatBadges(item)||'—'}</span>
       </div>
       </div>
     </div>`;
@@ -5293,8 +5316,9 @@ function buildContentDetailHTML(item){
               <input type="checkbox" id="cr-plat-${item.id}-${p}" ${checked?'checked':''} style="width:16px;height:16px">
               ${crPlatformLabel[p]||p}
               ${ps?`<span class="badge ${crPlatformClass[ps.status]}" style="font-size:10px">${crPlatformText[ps.status]}</span>`:''}
+              ${crPubLink(ps)?`<a href="${escHtml(crPubLink(ps))}" target="_blank" rel="noopener" onclick="event.stopPropagation()" class="btn btn-secondary btn-sm" title="پست منتشرشده را در ${escHtml(crPlatformLabel[p]||p)} باز می‌کند">🔗 دیدن</a>`:''}
               ${ps&&ps.status==='failed'?`<button class="btn btn-secondary btn-sm" onclick="retryContentPlatform(${item.id},'${p}')">🔁</button>`:''}
-            </label>${ps&&ps.status==='failed'&&ps.error_text?`<div style="flex-basis:100%;font-size:12px;color:var(--red);line-height:1.8;background:var(--red-light);border-radius:8px;padding:6px 10px;direction:ltr;text-align:left;word-break:break-word">${crPlatformLabel[p]||p}: ${escHtml(String(ps.error_text).slice(0,500))}</div>`:''}`;
+            </label>${crPubNote(ps)?`<div style="flex-basis:100%;font-size:11.5px;color:var(--text2)">ℹ ${escHtml(crPlatformLabel[p]||p)}: ${escHtml(crPubNote(ps))}</div>`:''}${ps&&ps.status==='published'&&ps.published_at?`<div style="flex-basis:100%;font-size:11px;color:var(--text3)">${escHtml(crPlatformLabel[p]||p)} — منتشر شده در ${new Date(String(ps.published_at).replace(' ','T')).toLocaleString('fa-IR')}</div>`:''}${ps&&ps.status==='failed'&&ps.error_text?`<div style="flex-basis:100%;font-size:12px;color:var(--red);line-height:1.8;background:var(--red-light);border-radius:8px;padding:6px 10px;direction:ltr;text-align:left;word-break:break-word">${crPlatformLabel[p]||p}: ${escHtml(String(ps.error_text).slice(0,500))}</div>`:''}`;
           }).join('')}
         </div>
       </div>

@@ -20,7 +20,7 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $items = $stmt->fetchAll();
 
-$pstmt = $pdo->prepare('SELECT platform, status, published_at, error_text FROM content_platforms WHERE content_id=?');
+$pstmt = $pdo->prepare('SELECT platform, status, published_at, error_text, external_id FROM content_platforms WHERE content_id=?');
 foreach($items as &$item){
   $pstmt->execute([$item['id']]);
   $item['platforms'] = $pstmt->fetchAll();
