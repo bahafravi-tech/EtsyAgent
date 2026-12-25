@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 1.83.0 -->
+<!-- APP_VERSION: 1.84.0 -->
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -697,7 +697,7 @@ margin:0;background:var(--paper);color:var(--ink);
     <div style="display:flex;flex-direction:column;gap:1px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="logo-name">Etsy <span>Agent</span> Pro</div>
-        <div class="logo-badge">v247</div>
+        <div class="logo-badge">v248</div>
       </div>
       <div style="font-size:10px;color:var(--text3);padding-right:2px" id="buildBadge">build 2026.10 · بازاریابی: رفع خطای ۵۰۰ موقع تحلیل طولانی + نمایش متن واقعی خطای سرور</div>
     </div>
@@ -974,12 +974,14 @@ margin:0;background:var(--paper);color:var(--ink);
       <option value="">همه دسته‌ها</option>
     </select>
     <button class="btn btn-secondary btn-sm" id="btnCrSelectMode" onclick="toggleCrSelectMode()">☑ انتخاب</button>
+    <button class="btn btn-secondary btn-sm" onclick="bsQuickAll()" title="همه‌ی آیتم‌های این صفحه را انتخاب می‌کند و پنجره‌ی زمان‌بندی گروهی (روزانه، هر چند روز، ...) را باز می‌کند">⏰ زمان‌بندی گروهی</button>
   </div>
   <div id="crSelectModeBar" style="display:none;background:var(--orange-light);border:1px solid var(--orange-mid);border-radius:12px;padding:12px 16px;margin-bottom:14px;align-items:center;gap:12px;flex-wrap:wrap">
     <span style="font-size:13px;font-weight:700;color:var(--orange)"><span id="crSelectedCount">0</span> مورد انتخاب‌شده</span>
     <button class="btn btn-secondary btn-sm" onclick="crSelectAllVisible()">انتخاب همه‌ی این صفحه</button>
     <button class="btn btn-secondary btn-sm" onclick="crDeselectAll()">لغو انتخاب‌ها</button>
-    <button class="btn btn-primary btn-sm" style="margin-inline-start:auto" onclick="crPublishSelectedNow(this)">🚀 انتشار فوری انتخاب‌شده‌ها</button>
+    <button class="btn btn-primary btn-sm" style="margin-inline-start:auto" onclick="bsOpen()" title="انتخاب‌شده‌ها را روزانه، هر چند روز یک بار یا چند پست در روز زمان‌بندی کن">⏰ زمان‌بندی گروهی</button>
+    <button class="btn btn-primary btn-sm" onclick="crPublishSelectedNow(this)">🚀 انتشار فوری انتخاب‌شده‌ها</button>
     <span style="display:inline-flex;gap:6px;align-items:center;font-size:12.5px">🔁 انتقال به <select class="input" id="crMoveTarget" style="width:auto;font-size:12.5px;padding:4px 8px"></select> <button class="btn btn-secondary btn-sm" onclick="crMoveSelected(this)" title="فقط آیتم‌های تیک‌خورده به فروشگاه انتخاب‌شده منتقل می‌شوند؛ بقیه سر جایشان می‌مانند">انتقال انتخاب‌شده‌ها</button></span>
     <button class="btn btn-red btn-sm" onclick="deleteCrSelected()">🗑 حذف انتخاب‌شده‌ها</button>
   </div>
@@ -14971,6 +14973,101 @@ async function vpImport(){
   msg.textContent = sum; log('📥 ' + sum, res.fail.length ? 'warn' : 'ok');
   alert(sum + (res.fail.length ? '\n\n' + res.fail.slice(0, 8).join('\n') + (res.fail.length > 8 ? '\n… بقیه در «لاگ فعالیت‌ها»' : '') + '\n\nبرای ادامه دوباره «وارد کن» را بزن و تا تمام شدن روی همین تب بمان؛ موارد واردشده تکرار و دوباره آپلود نمی‌شوند.' : ''));
   try{ loadContentReview(); }catch(e){}
+}
+</script>
+
+<div class="overlay" id="bsModal">
+  <div class="modal" style="max-width:760px;width:95vw">
+    <div class="modal-header"><div class="modal-title">⏰ زمان‌بندی گروهی</div><div class="modal-close" onclick="closeModal('bsModal')">✕</div></div>
+    <div style="font-size:12.5px;color:var(--text2);line-height:1.9;margin-bottom:10px">آیتم‌های انتخاب‌شده به‌ترتیب، از روز شروع با فاصله‌ای که می‌گویی زمان‌بندی می‌شوند و سر وقت خودشان با Cron منتشر می‌شوند. آیتم‌های منتشرشده و ردشده دست نمی‌خورند. ساعت‌ها به وقت استانبول است.</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;font-size:12.5px">
+      <label>روز شروع<input type="date" class="input" id="bsDate" oninput="bsPreview()"></label>
+      <label>ساعت اولین انتشار<input type="time" class="input" id="bsTime" value="19:00" oninput="bsPreview()"></label>
+      <label>هر چند وقت یک بار<select class="input" id="bsEvery" onchange="bsPreview()"><option value="1">هر روز</option><option value="2">هر ۲ روز</option><option value="3">هر ۳ روز</option><option value="4">هر ۴ روز</option><option value="7">هفته‌ای یک بار</option><option value="c">دلخواه…</option></select></label>
+      <label id="bsCustomBox" class="hidden">هر چند روز<input type="number" class="input" id="bsCustom" min="1" max="60" value="5" oninput="bsPreview()"></label>
+      <label>چند پست در هر نوبت<select class="input" id="bsPer" onchange="bsPreview()"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+      <label>فاصله‌ی پست‌های یک روز (ساعت)<input type="number" class="input" id="bsGap" min="1" max="12" value="3" oninput="bsPreview()"></label>
+      <label>کدام آیتم‌ها<select class="input" id="bsNet" onchange="bsPreview()"><option value="">همه‌ی انتخاب‌شده‌ها</option><option value="youtube">فقط یوتیوب</option><option value="pinterest">فقط پینترست</option><option value="instagram">فقط اینستاگرام</option><option value="facebook">فقط فیسبوک</option><option value="telegram">فقط تلگرام</option></select></label>
+      <label>ترتیب<select class="input" id="bsOrder" onchange="bsPreview()"><option value="shown">همان ترتیب صفحه</option><option value="old">قدیمی‌ترها اول</option><option value="sched">بر اساس زمان‌بندی فعلی</option><option value="title">الفبایی عنوان</option></select></label>
+    </div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;margin-top:10px">
+      <label title="هر شبکه (یوتیوب، پینترست و...) صف جدای خودش را از روز شروع می‌گیرد؛ مثلاً یوتیوب و پینترست هر دو روزی یک پست"><input type="checkbox" id="bsSplit" checked onchange="bsPreview()"> صف جدا برای هر شبکه</label>
+      <label title="آیتم‌هایی که هنوز تأیید نشده‌اند (آماده‌ی بررسی/پیش‌نویس) هم تأیید شوند تا سر وقت منتشر شوند"><input type="checkbox" id="bsApprove" checked onchange="bsPreview()"> تأیید هم بشود</label>
+    </div>
+    <div id="bsPrev" style="max-height:38vh;overflow:auto;border:1px solid var(--border);border-radius:10px;margin-top:10px;font-size:12px"></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+      <button class="btn btn-green btn-sm" id="bsGo" onclick="bsApply()">⏰ ذخیره‌ی زمان‌بندی</button>
+      <span id="bsMsg" style="font-size:12px;color:var(--text2)"></span>
+    </div>
+  </div>
+</div>
+<script>
+/* ══ v248: زمان‌بندی گروهی محتوا (روزانه، هر چند روز، چند پست در روز) ══ */
+function bsOpen(){
+  if(!crSelected.size){ if(!crSelectMode) toggleCrSelectMode(); toast('اول آیتم‌ها را تیک بزن (یا «انتخاب همه‌ی این صفحه»)، بعد دوباره «⏰ زمان‌بندی گروهی» را بزن'); return; }
+  const d = new Date(Date.now() + 86400000), p = n => String(n).padStart(2, '0');
+  const di = document.getElementById('bsDate'); if(!di.value) di.value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  document.getElementById('bsModal').classList.add('open'); bsPreview();
+}
+function bsQuickAll(){ if(!crSelectMode) toggleCrSelectMode(); if(!crSelected.size) crSelectAllVisible(); bsOpen(); }
+function bsPlats(it){ return (it.platforms || []).filter(p => p.status !== 'published').map(p => p.platform); }
+function bsItems(){
+  const net = document.getElementById('bsNet').value, ord = document.getElementById('bsOrder').value;
+  let a = crCurrentItems.filter(it => crSelected.has(it.id) && it.status !== 'published' && it.status !== 'rejected' && bsPlats(it).length);
+  if(net) a = a.filter(it => bsPlats(it).includes(net));
+  if(ord === 'old') a.sort((x, y) => String(x.created_at).localeCompare(String(y.created_at)) || x.id - y.id);
+  if(ord === 'sched') a.sort((x, y) => String(x.scheduled_at || '9').localeCompare(String(y.scheduled_at || '9')) || x.id - y.id);
+  if(ord === 'title') a.sort((x, y) => String(x.title).localeCompare(String(y.title)));
+  return a;
+}
+function bsPlan(){
+  const ev = document.getElementById('bsEvery').value; document.getElementById('bsCustomBox').classList.toggle('hidden', ev !== 'c');
+  const every = Math.max(1, Math.min(60, parseInt(ev === 'c' ? document.getElementById('bsCustom').value : ev, 10) || 1));
+  const per = Math.max(1, parseInt(document.getElementById('bsPer').value, 10) || 1), gap = Math.max(1, Math.min(12, parseInt(document.getElementById('bsGap').value, 10) || 3));
+  const ds = document.getElementById('bsDate').value, ts = document.getElementById('bsTime').value || '19:00';
+  if(!ds) return {err: 'روز شروع را انتخاب کن'};
+  const [y, m, d] = ds.split('-').map(Number), [hh, mm] = ts.split(':').map(Number);
+  const split = document.getElementById('bsSplit').checked, items = bsItems(), groups = new Map();
+  for(const it of items){ const k = split ? bsPlats(it).slice().sort().join('+') : '*'; if(!groups.has(k)) groups.set(k, []); groups.get(k).push(it); }
+  const p = n => String(n).padStart(2, '0'), out = [];
+  for(const [k, list] of groups) list.forEach((it, i) => {
+    const t = new Date(y, m - 1, d + Math.floor(i / per) * every, hh + (i % per) * gap, mm);
+    out.push({it, at: t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) + ' ' + p(t.getHours()) + ':' + p(t.getMinutes()), t, group: k});
+  });
+  out.sort((a, b) => a.t - b.t);
+  return {out, past: out.filter(x => x.t.getTime() < Date.now()).length};
+}
+function bsPreview(){
+  const box = document.getElementById('bsPrev'), msg = document.getElementById('bsMsg'), go = document.getElementById('bsGo'); if(!box) return;
+  const r = bsPlan(); if(r.err){ box.innerHTML = ''; msg.textContent = r.err; go.disabled = true; return; }
+  if(!r.out.length){ box.innerHTML = '<div style="padding:14px;text-align:center;color:var(--text3)">بین انتخاب‌شده‌ها آیتمی برای زمان‌بندی نیست (منتشرشده، ردشده یا بدون این شبکه)</div>'; msg.textContent = ''; go.disabled = true; return; }
+  const lab = k => k === '*' ? '' : k.split('+').map(x => crPlatformLabel[x] || x).join('، ');
+  box.innerHTML = '<table style="width:100%;border-collapse:collapse"><thead><tr style="position:sticky;top:0;background:var(--surface2)"><th style="padding:4px">زمان</th><th style="text-align:right">عنوان</th><th>شبکه</th><th>وضعیت فعلی</th></tr></thead><tbody>' +
+    r.out.map(x => '<tr style="border-top:1px solid var(--border)"><td style="white-space:nowrap;padding:4px 6px">' + x.t.toLocaleString('fa-IR', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + '</td><td dir="ltr" style="text-align:left">' + escHtml(String(x.it.title || '').slice(0, 60)) + '</td><td>' + escHtml(lab(x.group) || bsPlats(x.it).map(p => crPlatformLabel[p] || p).join('، ')) + '</td><td>' + (crStatusLabel[x.it.status] || x.it.status) + '</td></tr>').join('') + '</tbody></table>';
+  const last = r.out[r.out.length - 1].t;
+  msg.textContent = r.out.length + ' آیتم، از ' + r.out[0].t.toLocaleDateString('fa-IR') + ' تا ' + last.toLocaleDateString('fa-IR') + (r.past ? ' · ⚠ ' + r.past + ' زمان در گذشته است (فوراً منتشر می‌شوند)' : '');
+  go.disabled = false;
+}
+async function bsApply(){
+  const r = bsPlan(); if(r.err || !r.out.length) return;
+  const approve = document.getElementById('bsApprove').checked;
+  if(!confirm(r.out.length + ' آیتم زمان‌بندی شود؟' + (r.past ? '\n\n⚠ ' + r.past + ' مورد زمانش گذشته و در اجرای بعدی Cron منتشر می‌شود.' : '') + (approve ? '\n\nآیتم‌های تأییدنشده هم تأیید می‌شوند.' : ''))) return;
+  const go = document.getElementById('bsGo'); go.disabled = true; const bt = Busy.start('⏰ زمان‌بندی گروهی', {pct: 0}); let ok = 0; const fail = [];
+  try{
+    for(const [k, x] of r.out.entries()){
+      Busy.set(bt, '⏰ ' + (k + 1) + ' از ' + r.out.length, k / r.out.length * 100);
+      try{
+        const body = {id: x.it.id, scheduled_at: x.at};
+        const pl = bsPlats(x.it), noMedia = (pl.includes('youtube') && !x.it.video_path) || (pl.some(q => q !== 'youtube') && !x.it.hero_image_path);
+        if(approve && x.it.status !== 'approved'){ if(noMedia) fail.push('#' + x.it.id + ': زمان‌بندی شد ولی تأیید نشد، چون هنوز ' + (pl.includes('youtube') && !x.it.video_path ? 'ویدیو' : 'عکس') + ' ندارد'); else { body.status = 'approved'; body.platforms = pl; } }
+        const res = await fetch(crApiUrl('update_content.php'), {method:'POST', headers: crHeaders(), body: JSON.stringify(body)});
+        const d = await res.json().catch(() => ({})); if(!res.ok) throw new Error(d.error || ('خطای ' + res.status)); ok++;
+      }catch(e){ fail.push('#' + x.it.id + ': ' + e.message); }
+    }
+  } finally { Busy.end(bt); go.disabled = false; }
+  log('⏰ زمان‌بندی گروهی: ' + ok + ' آیتم' + (fail.length ? '، ' + fail.length + ' ناموفق' : ''), fail.length ? 'warn' : 'ok');
+  alert('✅ ' + ok + ' آیتم زمان‌بندی شد' + (fail.length ? '\n\n⚠ توجه:\n' + fail.slice(0, 8).join('\n') : ''));
+  closeModal('bsModal'); crSelected.clear(); updateCrSelectedCount(); try{ await loadContentReview(); }catch(e){}
 }
 </script>
 
