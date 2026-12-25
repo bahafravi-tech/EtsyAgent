@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 1.82.2 -->
+<!-- APP_VERSION: 1.83.0 -->
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -697,7 +697,7 @@ margin:0;background:var(--paper);color:var(--ink);
     <div style="display:flex;flex-direction:column;gap:1px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="logo-name">Etsy <span>Agent</span> Pro</div>
-        <div class="logo-badge">v246</div>
+        <div class="logo-badge">v247</div>
       </div>
       <div style="font-size:10px;color:var(--text3);padding-right:2px" id="buildBadge">build 2026.10 · بازاریابی: رفع خطای ۵۰۰ موقع تحلیل طولانی + نمایش متن واقعی خطای سرور</div>
     </div>
@@ -1714,6 +1714,12 @@ begucheegift.etsy.com — Stencil" style="direction:ltr;resize:vertical"></texta
         </div>
       </div>
       <div class="card">
+        <div style="border:2px solid var(--orange);border-radius:12px;padding:12px 14px;margin-bottom:16px">
+          <div class="card-title" style="margin-bottom:6px">🏪 حساب‌های سوشال هر فروشگاه</div>
+          <div style="font-size:12px;color:var(--text2);line-height:1.9;margin-bottom:8px">هر فروشگاه با حساب‌های خودش منتشر می‌کند. «فروشگاه اصلی» همان حساب‌هایی را دارد که اول (قبل از جدا شدن فروشگاه‌ها) وصل کرده‌ای. اگر کانال یا صفحه‌ای که این‌جا جلوی فروشگاه اصلی نوشته شده مال فروشگاه دیگری است، همان فروشگاه را «اصلی» کن.</div>
+          <div id="socMainBox" style="font-size:12px"></div>
+          <button class="btn btn-secondary btn-sm" type="button" style="margin-top:8px" onclick="renderSocialMain()" title="وضعیت اتصال‌های همه‌ی فروشگاه‌ها را دوباره از سرور می‌خواند">🔄 بررسی</button>
+        </div>
         <div class="card-title" style="margin-bottom:8px">▶️ یوتیوب (ویدیوی افقی از تصویرها)</div>
         <div style="border:2px solid #ff0000;border-radius:12px;padding:12px 14px">
           <div style="font-size:12px;color:var(--text2);line-height:2;margin-bottom:8px">برنامه از تصویرهای هر آیتم یک ویدیوی افقی (۱۹۲۰×۱۰۸۰، ویدیوی معمولی نه Shorts) می‌سازد و زمان انتشار آن را روی کانال یوتیوب آپلود می‌کند. یک‌بار لازم است: در console.cloud.google.com یک پروژه بساز، «YouTube Data API v3» را Enable کن، در OAuth consent screen حالت را <b>In production</b> بگذار (در حالت Testing اتصال هر ۷ روز قطع می‌شود)، بعد در Credentials یک «OAuth client ID» از نوع <b>Web application</b> بساز و آدرس زیر را در Authorized redirect URIs بگذار. Client ID و Client Secret را اینجا ذخیره کن و «اتصال به یوتیوب» را بزن.</div>
@@ -2899,7 +2905,7 @@ function nav(name, el) {
   if(name==='customers'){ if(typeof uiRestore === 'function') uiRestore(); renderCustomersFromCache(); }
   if(name==='settings' && typeof renderPinterestRss === 'function') renderPinterestRss();
   if((name==='seo' || name==='optimize') && typeof etsySyncCheck === 'function'){ autoDetectOptimizedOnce(); renderSyncBar(); etsySyncCheck(true); }
-  if(name==='settings' && typeof renderInstagramToken === 'function'){ renderInstagramToken(); try{ renderFacebookStatus(); renderYouTubeStatus(); renderCrDefaultPlatforms(); }catch(e){} }
+  if(name==='settings' && typeof renderInstagramToken === 'function'){ renderInstagramToken(); try{ renderFacebookStatus(); renderYouTubeStatus(); renderCrDefaultPlatforms(); renderSocialMain(); }catch(e){} }
   if(name==='studio' && window.studioReloadForShop) window.studioReloadForShop();
   try{ renderAutoFixToggles(); }catch(e){} // هر بار که استودیو باز می‌شه با فروشگاه فعلی همگام می‌شه
   // وقتی صفحه optimize باز می‌شود لیست را render کن
@@ -8902,6 +8908,31 @@ async function disconnectFacebook(){
 async function ytApi(body){
   const r = await fetch(socialApiUrl('youtube_auth.php'), body ? { method:'POST', headers: crHeaders(), body: JSON.stringify(body) } : { headers: crHeaders() });
   const d = await r.json().catch(() => ({})); if(!r.ok) throw new Error(d.error || ('خطای ' + r.status + ' — فایل api/youtube_auth.php باید روی سرور باشد')); return d;
+}
+
+// ══ v247: فروشگاه اصلی حساب‌های سوشال + خلاصه‌ی اتصال هر فروشگاه ══
+async function renderSocialMain(){
+  const box = document.getElementById('socMainBox'); if(!box) return;
+  if(!S.contentBackendUrl){ box.innerHTML = '<span style="color:var(--red)">اول آدرس بک‌اند سوشال را وارد کن.</span>'; return; }
+  box.textContent = '⏳ در حال بررسی...';
+  try{
+    const r = await fetch(crApiUrl('social_main.php'), {headers: crHeaders()}); const d = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(d.error || ('خطای ' + r.status + (r.status === 404 ? ' — فایل api/social_main.php هنوز روی سرور نیست' : '')));
+    const cell = v => v ? '<span style="color:var(--green)">✓ ' + escHtml(v) + '</span>' : '<span style="color:var(--text3)">—</span>';
+    const cur = String(S.shopName || '').trim().toLowerCase();
+    box.innerHTML = '<table style="width:100%;border-collapse:collapse"><thead><tr style="background:var(--surface2)"><th style="text-align:right;padding:4px">فروشگاه</th><th>یوتیوب</th><th>پینترست</th><th>اینستاگرام</th><th>فیسبوک</th><th>تلگرام</th><th></th></tr></thead><tbody>' +
+      (d.shops || []).map(x => '<tr style="border-top:1px solid var(--border)"><td style="padding:4px"><b>' + escHtml(x.shop) + '</b>' + (x.shop.trim().toLowerCase() === cur ? ' <span style="color:var(--orange)">(فعال)</span>' : '') + (x.is_main ? ' <span class="badge badge-info" style="font-size:10px">اصلی</span>' : '') + '</td><td>' + cell(x.youtube) + '</td><td>' + cell(x.pinterest) + '</td><td>' + cell(x.instagram) + '</td><td>' + cell(x.facebook) + '</td><td>' + cell(x.telegram) + '</td><td>' +
+        (x.is_main ? '' : '<button class="btn btn-secondary btn-sm" type="button" onclick="setSocialMain(' + escHtml(JSON.stringify(x.shop)).replace(/"/g, '&quot;') + ')" title="حساب‌های فروشگاه اصلی (اتصال‌های قدیمی) از این به بعد مال این فروشگاه باشد">اصلی کن</button>') + '</td></tr>').join('') + '</tbody></table>';
+  }catch(e){ box.innerHTML = '<span style="color:var(--red)">خطا: ' + escHtml(e.message) + '</span>'; }
+}
+async function setSocialMain(shop){
+  const cur = ((document.querySelector('#socMainBox .badge') || {}).closest ? document.querySelector('#socMainBox .badge').closest('tr').querySelector('b').textContent : '');
+  if(!confirm('«' + shop + '» فروشگاه اصلی شود؟\n\nحساب‌هایی که الان جلوی «' + (cur || 'فروشگاه اصلی') + '» نوشته شده (کانال یوتیوب، پینترست، اینستاگرام و...) از این به بعد مال «' + shop + '» می‌شوند و «' + (cur || 'فروشگاه قبلی') + '» باید حساب‌های خودش را جدا وصل کند.')) return;
+  try{
+    const r = await fetch(crApiUrl('social_main.php'), {method:'POST', headers: crHeaders(), body: JSON.stringify({main: shop})}); const d = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(d.error || ('خطای ' + r.status)); toast('✅ «' + shop + '» فروشگاه اصلی شد');
+  }catch(e){ alert('ذخیره نشد: ' + e.message); }
+  renderSocialMain(); try{ renderYouTubeStatus(); renderFacebookStatus(); renderInstagramToken(); }catch(e){}
 }
 async function renderYouTubeStatus(){
   const st = document.getElementById('ytStatus'); if(!st) return;

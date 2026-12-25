@@ -27,12 +27,18 @@ function socialIsMain($shop = null){
   $shop = trim((string)($shop === null ? socialShop() : $shop));
   if($shop === '') return true;
   $m = socialMainShop();
-  return $m === '' || $m === $shop;
+  // بدون حساسیت به حروف بزرگ/کوچک و فاصله‌ی اضافه (Beguchee = beguchee)
+  return $m === '' || strcasecmp(trim($m), $shop) === 0;
 }
 // خواندن/نوشتن یک تنظیم برای فروشگاهِ جاری
 function sGet($key, $default = ''){
   $shop = socialShop();
-  if(socialIsMain($shop)) return (string)getSetting($key, $default);
+  if(socialIsMain($shop)){
+    $v = getSetting($key, null);
+    // فروشگاه اصلی: اگر تنظیم بدون پسوند نیست، اتصالی که قبلاً با نام همین فروشگاه ذخیره شده هم قبول است
+    if(($v === null || $v === '') && $shop !== ''){ $v2 = getSetting($key.'@'.$shop, null); if($v2 !== null && $v2 !== '') return (string)$v2; }
+    return (string)($v ?? $default);
+  }
   return (string)getSetting($key.'@'.$shop, $default);
 }
 function sSet($key, $value){
