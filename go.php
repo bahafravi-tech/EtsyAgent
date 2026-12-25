@@ -6,9 +6,15 @@ require __DIR__.'/db.php';
 $id = (int)($_GET['id'] ?? 0);
 $target = 'https://www.etsy.com';
 if($id > 0){
-  $st = db()->prepare('SELECT shop, title FROM content_items WHERE id=?');
+  $st = db()->prepare('SELECT * FROM content_items WHERE id=?');
   $st->execute([$id]);
   $it = $st->fetch();
+  // لینک مستقیم محصول (مثلاً از «برنامه‌ی انتشار ویدیو») اگر هست، همان‌جا برود
+  $direct = trim((string)($it['link_url'] ?? ''));
+  if($it && $direct !== '' && preg_match('~^https://(www\.)?etsy\.com/~i', $direct)){
+    header('Location: '.$direct, true, 302);
+    exit;
+  }
   if($it){
     $map = json_decode((string)getSetting('PIN_ETSY_SHOP_MAP', '{}'), true);
     if(!is_array($map)) $map = [];

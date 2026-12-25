@@ -1,4 +1,4 @@
-<!-- APP_VERSION: 1.80.0 -->
+<!-- APP_VERSION: 1.81.0 -->
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -697,7 +697,7 @@ margin:0;background:var(--paper);color:var(--ink);
     <div style="display:flex;flex-direction:column;gap:1px">
       <div style="display:flex;align-items:center;gap:8px">
         <div class="logo-name">Etsy <span>Agent</span> Pro</div>
-        <div class="logo-badge">v241</div>
+        <div class="logo-badge">v242</div>
       </div>
       <div style="font-size:10px;color:var(--text3);padding-right:2px" id="buildBadge">build 2026.10 · بازاریابی: رفع خطای ۵۰۰ موقع تحلیل طولانی + نمایش متن واقعی خطای سرور</div>
     </div>
@@ -888,6 +888,7 @@ margin:0;background:var(--paper);color:var(--ink);
         <input type="file" accept=".csv" id="crCsvFile" style="display:none" onchange="uploadCrCsv()">
       </label>
       <span style="font-size:11px;color:var(--text3)">ستون‌ها: title, source_content, tag — ردیف اول هدر</span>
+      <button class="btn btn-secondary btn-sm" onclick="vpOpen()" title="برنامه‌ی انتشار ویدیو (plan.json) و ویدیوها را وارد کن تا هر کدام سر روز و ساعت خودش در یوتیوب و پینترست منتشر شود — بدون هوش مصنوعی">📥 ورود برنامه‌ی ویدیو</button>
     </div>
     <div id="crAddFormBox" class="hidden" style="margin-top:12px">
       <div style="background:var(--surface3);border-radius:10px;padding:12px;margin-bottom:14px">
@@ -14704,6 +14705,197 @@ setTimeout(auditMaybeScheduled, 20000);
   document.addEventListener('mouseout', ev => { if (curEl && !curEl.contains(ev.relatedTarget)) hide(); }, true);
   ['mousedown','scroll','keydown','blur'].forEach(e => window.addEventListener(e, hide, true));
 })();
+</script>
+
+<div class="overlay" id="vpModal">
+  <div class="modal" style="max-width:980px;width:96vw">
+    <div class="modal-header"><div class="modal-title">📥 ورود برنامه‌ی انتشار ویدیو</div><div class="modal-close" onclick="closeModal('vpModal')">✕</div></div>
+    <div style="font-size:12.5px;color:var(--text2);line-height:1.9;margin-bottom:10px">
+      ۱) فایل برنامه را بده (ZIP یا plan.json). ۲) ویدیوها را انتخاب کن (پوشه‌ی ویدیوها یا چند فایل MP4). ایجنت برای هر ویدیو در فروشگاه خودش یک آیتم یوتیوب و یک آیتم پینترست با روز و ساعت جدا می‌سازد، ویدیو را آپلود می‌کند و از روی ویدیو عکس پین را می‌سازد. هوش مصنوعی استفاده نمی‌شود. ساعت‌ها به وقت استانبول است.
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+      <label class="btn btn-secondary btn-sm" style="cursor:pointer" title="فایل ZIP برنامه یا plan.json را انتخاب کن">📄 فایل برنامه (ZIP / JSON)<input type="file" id="vpPlanFile" accept=".zip,.json,application/zip,application/json" hidden onchange="vpLoadPlan(this.files[0])"></label>
+      <label class="btn btn-secondary btn-sm" style="cursor:pointer" title="پوشه‌ای که ویدیوها داخلش هستند (با زیرپوشه‌ها)">📁 پوشه‌ی ویدیوها<input type="file" id="vpVidDir" webkitdirectory directory multiple hidden onchange="vpAddVideos(this.files)"></label>
+      <label class="btn btn-secondary btn-sm" style="cursor:pointer" title="چند فایل MP4 را با هم انتخاب کن">🎞 چند فایل ویدیو<input type="file" id="vpVidFiles" accept="video/mp4,video/webm,.mp4,.webm" multiple hidden onchange="vpAddVideos(this.files)"></label>
+      <span id="vpStat" style="font-size:12px;color:var(--text2)"></span>
+    </div>
+    <div id="vpShopMap" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px"></div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:8px;font-size:12.5px">
+      <label title="ویدیو در یوتیوب منتشر شود"><input type="checkbox" id="vpDoYt" checked onchange="vpRender()"> یوتیوب</label>
+      <label title="پین با عکسی از ویدیو و لینک مستقیم محصول"><input type="checkbox" id="vpDoPin" checked onchange="vpRender()"> پینترست</label>
+      <label title="ویدیوهایی که در برنامه کنار گذاشته شده‌اند (hold) هم وارد شوند"><input type="checkbox" id="vpIncHold" onchange="vpRender()"> موارد کنارگذاشته هم</label>
+      <label title="موارد با تاریخ گذشته وارد نشوند"><input type="checkbox" id="vpSkipPast" checked onchange="vpRender()"> تاریخ گذشته را رد کن</label>
+      <label><input type="checkbox" id="vpAll" checked onchange="vpToggleAll(this.checked)"> انتخاب همه</label>
+    </div>
+    <div id="vpList" style="max-height:52vh;overflow:auto;border:1px solid var(--border);border-radius:10px"></div>
+    <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+      <button class="btn btn-green btn-sm" id="vpGo" onclick="vpImport()" title="آیتم‌ها ساخته، ویدیوها آپلود و برای انتشار زمان‌بندی می‌شوند">⬆ وارد کن و زمان‌بندی کن</button>
+      <button class="btn btn-secondary btn-sm hidden" id="vpStop" onclick="vpCancel=true;this.textContent='⏳ بعد از همین مورد متوقف می‌شود...'" title="ورود متوقف می‌شود؛ هرچه تا الان وارد شده می‌ماند و با ورود دوباره ادامه پیدا می‌کند">⏹ توقف</button>
+      <span id="vpMsg" style="font-size:12px;color:var(--text2)"></span>
+    </div>
+  </div>
+</div>
+<script>
+/* ══ v242: ورود «برنامه‌ی انتشار ویدیو» (plan.json + ویدیوها) — بدون هوش مصنوعی ══ */
+let vpPlan = [], vpVideos = new Map(), vpPick = new Set(), vpCancel = false, vpShopNames = {};
+const VP_MAX_MB = 80;
+function vpOpen(){
+  if(!S.contentBackendUrl){ alert('اول آدرس بک‌اند سوشال را در تنظیمات وارد کن'); return; }
+  document.getElementById('vpModal').classList.add('open'); vpRender();
+}
+function vpNorm(s){ return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function vpBase(p){ return String(p || '').split(/[\\/]/).pop().toLowerCase(); }
+async function vpReadZip(buf){
+  const dv = new DataView(buf), u8 = new Uint8Array(buf); let e = -1;
+  for(let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) if(dv.getUint32(i, true) === 0x06054b50){ e = i; break; }
+  if(e < 0) throw new Error('این فایل ZIP معتبر نیست');
+  const n = dv.getUint16(e + 10, true); let off = dv.getUint32(e + 16, true); const dec = new TextDecoder('utf-8'), out = [];
+  for(let k = 0; k < n; k++){
+    if(dv.getUint32(off, true) !== 0x02014b50) break;
+    const method = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true), nl = dv.getUint16(off + 28, true), xl = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true), lh = dv.getUint32(off + 42, true);
+    const name = dec.decode(u8.subarray(off + 46, off + 46 + nl)); off += 46 + nl + xl + cl;
+    if(name.endsWith('/') || csize === 0xFFFFFFFF || lh === 0xFFFFFFFF) continue;
+    out.push({name, data: async () => {
+      const lnl = dv.getUint16(lh + 26, true), lxl = dv.getUint16(lh + 28, true), st = lh + 30 + lnl + lxl, raw = u8.subarray(st, st + csize);
+      if(method === 0) return raw.slice();
+      if(method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('روش فشرده‌سازی ZIP پشتیبانی نمی‌شود');
+      return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    }});
+  }
+  return out;
+}
+async function vpLoadPlan(file){
+  if(!file) return; const msg = document.getElementById('vpMsg');
+  try{
+    let text = null;
+    if(/\.json$/i.test(file.name)) text = await file.text();
+    else{
+      const ents = await vpReadZip(await file.arrayBuffer());
+      const pj = ents.find(x => vpBase(x.name) === 'plan.json'); if(!pj) throw new Error('داخل ZIP فایل plan.json نیست');
+      text = new TextDecoder('utf-8').decode(await pj.data());
+      let nv = 0; for(const x of ents) if(/\.(mp4|webm)$/i.test(x.name)){ const u8 = await x.data(); vpVideos.set(x.name.toLowerCase(), new File([u8], vpBase(x.name), {type: /webm$/i.test(x.name) ? 'video/webm' : 'video/mp4'})); nv++; }
+      if(nv) log('🎞 ' + nv + ' ویدیو از داخل ZIP خوانده شد', 'ok');
+    }
+    const arr = JSON.parse(text); if(!Array.isArray(arr) || !arr.length) throw new Error('plan.json فهرست ویدیو ندارد');
+    const bad = arr.filter(x => !x || !x.id || !x.title || !x.file); if(bad.length) throw new Error(bad.length + ' ردیف بدون id / title / file');
+    vpPlan = arr; vpPick = new Set(arr.filter(x => !x.hold).map(x => x.id));
+    msg.textContent = '✅ برنامه خوانده شد: ' + arr.length + ' ویدیو';
+  }catch(e){ msg.textContent = '✗ ' + e.message; alert('برنامه خوانده نشد: ' + e.message); }
+  document.getElementById('vpPlanFile').value = ''; vpRender();
+}
+function vpAddVideos(files){
+  let n = 0; for(const f of files || []){ if(!/\.(mp4|webm)$/i.test(f.name)) continue; vpVideos.set(String(f.webkitRelativePath || f.name).toLowerCase(), f); n++; }
+  document.getElementById('vpMsg').textContent = n ? '🎞 ' + n + ' ویدیو اضافه شد' : 'ویدیوی MP4/WebM پیدا نشد';
+  vpRender();
+}
+function vpFileFor(x){
+  const want = String(x.file || '').toLowerCase().replace(/\\/g, '/'), b = vpBase(want);
+  for(const [k, f] of vpVideos) if(k.replace(/\\/g, '/').endsWith(want)) return f;
+  const same = [...vpVideos].filter(([k]) => vpBase(k) === b); return same.length === 1 ? same[0][1] : null;
+}
+function vpAgentShops(){ try{ return crShopNames(); }catch(e){ return S.shopName ? [S.shopName] : []; } }
+function vpGuessShop(key){
+  const names = vpAgentShops(), k = vpNorm(key);
+  return names.find(n => vpNorm(n) === k) || names.find(n => vpNorm(n).includes(k) && k) || '';
+}
+function vpShop(key){ return vpShopNames[key] || ''; }
+function vpRenderShopMap(){
+  const box = document.getElementById('vpShopMap'), keys = [...new Set(vpPlan.map(x => x.shop || ''))], names = vpAgentShops();
+  box.innerHTML = keys.map(k => { if(!(k in vpShopNames)) vpShopNames[k] = vpGuessShop(k);
+    return '<label style="font-size:12px">«' + escHtml(k || 'بدون فروشگاه') + '» ← <select class="input" style="width:auto;display:inline-block" onchange="vpShopNames[' + escHtml(JSON.stringify(k)).replace(/"/g, '&quot;') + ']=this.value;vpRender()" title="این ویدیوها با حساب‌های سوشال کدام فروشگاه منتشر شوند">' +
+      '<option value="">— فروشگاه را انتخاب کن —</option>' + names.map(n => '<option' + (n === vpShopNames[k] ? ' selected' : '') + ' value="' + escHtml(n) + '">' + escHtml(n) + '</option>').join('') + '</select></label>'; }).join('');
+}
+function vpWhen(x, net){ const v = x[net]; return Array.isArray(v) && v[0] ? v[0] + ' ' + (v[1] || (net === 'yt' ? '19:00' : '21:00')) : ''; }
+function vpPast(w){ if(!w) return false; const d = new Date(w.replace(' ', 'T')); return !isNaN(d) && d.getTime() < Date.now(); }
+function vpJobs(x){
+  const out = [], f = vpFileFor(x), skipPast = document.getElementById('vpSkipPast').checked;
+  if(document.getElementById('vpDoYt').checked && vpWhen(x, 'yt') && !(skipPast && vpPast(vpWhen(x, 'yt')))) out.push('youtube');
+  if(document.getElementById('vpDoPin').checked && vpWhen(x, 'pin') && !(skipPast && vpPast(vpWhen(x, 'pin')))) out.push('pinterest');
+  return {f, nets: out};
+}
+function vpProblem(x){
+  const {f, nets} = vpJobs(x);
+  if(x.hold && !document.getElementById('vpIncHold').checked) return 'کنار گذاشته: ' + x.hold;
+  if(!vpShop(x.shop || '')) return 'فروشگاهش انتخاب نشده';
+  if(!f) return 'ویدیو پیدا نشد: ' + x.file;
+  if(f.size > VP_MAX_MB * 1048576) return 'حجم بیش از ' + VP_MAX_MB + ' مگابایت';
+  if(!nets.length) return 'تاریخی برای شبکه‌های انتخاب‌شده ندارد (یا گذشته)';
+  return '';
+}
+function vpRender(){
+  const list = document.getElementById('vpList'), stat = document.getElementById('vpStat'); if(!list) return;
+  vpRenderShopMap();
+  if(!vpPlan.length){ list.innerHTML = '<div style="padding:18px;text-align:center;color:var(--text3);font-size:12.5px">هنوز برنامه‌ای انتخاب نشده</div>'; stat.textContent = vpVideos.size ? vpVideos.size + ' ویدیو انتخاب شده' : ''; return; }
+  const fa = d => new Date(d.replace(' ', 'T')).toLocaleString('fa-IR', {weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
+  const skipPast = document.getElementById('vpSkipPast').checked, onNet = {yt: document.getElementById('vpDoYt').checked, pin: document.getElementById('vpDoPin').checked};
+  const vpCell = (w, net) => !w ? '—' : !onNet[net] ? '<span style="opacity:.45">' + fa(w) + '</span>' : (skipPast && vpPast(w)) ? '<span style="opacity:.45;text-decoration:line-through" title="تاریخ گذشته — وارد نمی‌شود">' + fa(w) + '</span>' : fa(w);
+  let ok = 0, found = 0;
+  list.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="position:sticky;top:0;background:var(--surface2)"><th></th><th style="text-align:right">عنوان</th><th>فروشگاه</th><th>یوتیوب</th><th>پینترست</th><th>وضعیت</th></tr></thead><tbody>' +
+    vpPlan.map(x => { const p = vpProblem(x), f = vpFileFor(x); if(f) found++; if(!p && vpPick.has(x.id)) ok++;
+      const y = vpWhen(x, 'yt'), pn = vpWhen(x, 'pin');
+      return '<tr style="border-top:1px solid var(--border);' + (p ? 'opacity:.6' : '') + '"><td><input type="checkbox" ' + (vpPick.has(x.id) ? 'checked' : '') + (p ? ' disabled' : '') + ' onchange="this.checked?vpPick.add(' + escHtml(JSON.stringify(x.id)).replace(/"/g, '&quot;') + '):vpPick.delete(' + escHtml(JSON.stringify(x.id)).replace(/"/g, '&quot;') + ');vpRender()"></td>' +
+        '<td dir="ltr" style="text-align:left;padding:4px 6px">' + escHtml(x.title) + '</td><td>' + escHtml(vpShop(x.shop || '') || x.shop || '') + '</td>' +
+        '<td style="white-space:nowrap;padding:4px 6px">' + vpCell(y, 'yt') + '</td><td style="white-space:nowrap;padding:4px 6px">' + vpCell(pn, 'pin') + '</td>' +
+        '<td style="color:' + (p ? 'var(--orange)' : 'var(--green,#2b8a3e)') + '">' + (p ? escHtml(p) : '✓ آماده' + (f ? ' (' + (f.size / 1048576).toFixed(1) + 'MB)' : '')) + '</td></tr>'; }).join('') + '</tbody></table>';
+  stat.textContent = vpPlan.length + ' ویدیو در برنامه · ' + found + ' فایل پیدا شد · ' + ok + ' آماده‌ی ورود';
+  document.getElementById('vpGo').disabled = !ok;
+}
+function vpToggleAll(on){ vpPick = new Set(on ? vpPlan.map(x => x.id) : []); vpRender(); }
+function vpCover(file){
+  return new Promise((res, rej) => {
+    const v = document.createElement('video'), url = URL.createObjectURL(file); let done = false;
+    const fin = (err, b) => { if(done) return; done = true; URL.revokeObjectURL(url); err ? rej(err) : res(b); };
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    v.onloadedmetadata = () => { v.currentTime = Math.min(1.2, (v.duration || 3) / 3); };
+    v.onseeked = () => { try{
+      const w = v.videoWidth, h = v.videoHeight; if(!w || !h) return fin(new Error('ابعاد ویدیو خوانده نشد'));
+      const sc = Math.min(1, 1000 / w), c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); c.toBlob(b => b ? fin(null, b) : fin(new Error('عکس ساخته نشد')), 'image/jpeg', 0.9);
+    }catch(e){ fin(e); } };
+    v.onerror = () => fin(new Error('مرورگر این ویدیو را باز نکرد'));
+    setTimeout(() => fin(new Error('ساخت عکس از ویدیو طول کشید')), 20000);
+  });
+}
+function vpTags(s){ return String(s || '').split(/[\s,]+/).map(t => t.replace(/^#/, '').trim()).filter(Boolean).join(','); }
+async function vpPost(path, body, isForm){
+  const r = await fetch(crApiUrl(path), isForm ? {method:'POST', headers:{'X-Agent-Secret': S.contentBackendSecret || ''}, body} : {method:'POST', headers: crHeaders(), body: JSON.stringify(body)});
+  const d = await r.json().catch(() => ({})); if(!r.ok || d.error) throw new Error(d.error || ('خطای ' + r.status + (r.status === 404 ? ' — فایل api/' + path + ' هنوز روی سرور نیست' : ''))); return d;
+}
+async function vpImport(){
+  const rows = vpPlan.filter(x => vpPick.has(x.id) && !vpProblem(x)); if(!rows.length){ alert('موردی برای ورود نیست'); return; }
+  const nY = rows.filter(x => vpJobs(x).nets.includes('youtube')).length, nP = rows.filter(x => vpJobs(x).nets.includes('pinterest')).length;
+  if(!confirm(rows.length + ' ویدیو وارد و زمان‌بندی شود؟\n\nیوتیوب: ' + nY + ' · پینترست: ' + nP + '\n\nهر مورد سر روز و ساعت خودش با Cron منتشر می‌شود. ورود دوباره‌ی همین برنامه، مورد تکراری نمی‌سازد.')) return;
+  const go = document.getElementById('vpGo'), stop = document.getElementById('vpStop'), msg = document.getElementById('vpMsg');
+  go.disabled = true; stop.classList.remove('hidden'); stop.textContent = '⏹ توقف'; vpCancel = false;
+  const bt = Busy.start('📥 ورود برنامه‌ی ویدیو', {pct: 0}); const res = {ok: 0, skip: 0, fail: []};
+  try{
+    for(const [k, x] of rows.entries()){
+      if(vpCancel){ log('⏹ ورود برنامه‌ی ویدیو متوقف شد (' + k + ' از ' + rows.length + ')', 'warn'); break; }
+      Busy.set(bt, '📥 ' + (k + 1) + ' از ' + rows.length + ': ' + String(x.title).slice(0, 40), k / rows.length * 100); msg.textContent = '⏳ ' + (k + 1) + ' از ' + rows.length;
+      try{
+        const {f, nets} = vpJobs(x), shop = vpShop(x.shop || '');
+        const items = nets.map(net => ({ref: x.id + ':' + net, shop, platform: net, title: x.title, hashtags: vpTags(x.tags), link: x.link || '',
+          caption: net === 'youtube' ? String(x.desc || '') + (x.link ? '\n\nFind it on Etsy: ' + x.link : '') : String(x.desc || ''),
+          scheduled_at: vpWhen(x, net === 'youtube' ? 'yt' : 'pin')}));
+        const d = await vpPost('import_video_plan.php', {items});
+        let cover = null;
+        for(const r of d.items || []){
+          if(r.error) throw new Error(r.error);
+          if(r.published){ res.skip++; continue; }
+          const net = r.ref.split(':').pop();
+          if(net === 'youtube' && !r.has_video){ const fd = new FormData(); fd.append('id', String(r.id)); fd.append('file', f, vpBase(x.file)); await vpPost('upload_video.php', fd, true); }
+          if(net === 'pinterest' && !r.has_image){ cover = cover || await vpCover(f); const fd = new FormData(); fd.append('id', String(r.id)); fd.append('file', cover, 'cover.jpg'); await vpPost('upload_slide.php', fd, true); }
+          await vpPost('update_content.php', {id: r.id, status: 'approved', platforms: [net]});
+          res.ok++;
+        }
+      }catch(e){ res.fail.push(x.title + ': ' + e.message); log('✗ ورود ویدیو «' + x.title + '»: ' + e.message, 'err'); }
+    }
+  } finally { Busy.end(bt); go.disabled = false; stop.classList.add('hidden'); }
+  const sum = '✅ ' + res.ok + ' آیتم زمان‌بندی شد' + (res.skip ? ' · ' + res.skip + ' قبلاً منتشر شده بود' : '') + (res.fail.length ? ' · ✗ ' + res.fail.length + ' ناموفق' : '');
+  msg.textContent = sum; log('📥 ' + sum, res.fail.length ? 'warn' : 'ok');
+  alert(sum + (res.fail.length ? '\n\n' + res.fail.slice(0, 8).join('\n') + (res.fail.length > 8 ? '\n… بقیه در «لاگ فعالیت‌ها»' : '') + '\n\nبرای ادامه، همین برنامه را دوباره وارد کن؛ موارد واردشده تکرار نمی‌شوند.' : ''));
+  try{ loadContentReview(); }catch(e){}
+}
 </script>
 
 </body>

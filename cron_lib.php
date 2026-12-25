@@ -245,6 +245,12 @@ function publishToInstagram($item){
   return ['ok'=>false, 'message'=>$data2['error']['message'] ?? ($res2['body'] ?? 'خطا در انتشار')];
 }
 
+// لینک پین: لینک مستقیم محصول اگر روی آیتم هست، وگرنه go.php (جست‌وجو در فروشگاه)
+function pinLinkFor($item){
+  $l = trim((string)($item['link_url'] ?? ''));
+  if($l !== '' && preg_match('~^https://(www\.)?etsy\.com/~i', $l)) return $l;
+  return rtrim(cfg()['SITE_URL'] ?? '', '/').'/go.php?id='.(int)$item['id'];
+}
 function publishToPinterestPlatform($item){
   $c = cfg();
   // حالت RSS: «انتشار» یعنی آیتم به فید api/pinterest_feed.php اضافه می‌شود و خودِ Pinterest (Auto-publish) روزانه پین می‌سازد
@@ -263,6 +269,7 @@ function publishToPinterestPlatform($item){
     'title' => mb_substr(bannedApply($item['title'], $item['shop'] ?? ''), 0, 100),
     'description' => mb_substr(fullCaption($item), 0, 500),
     'media_source' => ['source_type'=>'image_url', 'url'=>$img],
+    'link' => pinLinkFor($item),
   ]);
   $res = relayFetch($url, 'POST', ['Content-Type'=>'application/json', 'Authorization'=>'Bearer '.$c['PINTEREST_ACCESS_TOKEN']], $body);
   $data = json_decode($res['body'] ?? '', true);
